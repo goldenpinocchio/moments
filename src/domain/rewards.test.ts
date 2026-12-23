@@ -1,4 +1,14 @@
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+// Reward receipts below assume ordinary daytime practice, not a time-of-day badge.
+// Pin local mid-morning so CI's timezone and the wall clock cannot change the assertions.
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 23, 10, 0, 0));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 import { createInitialState, hydrateLegacyState, startMeditation } from './moments';
 import { reconcile } from './achievements';
 import { accountReveals, advance, equip, finishPractice, baseline } from './rewards';
