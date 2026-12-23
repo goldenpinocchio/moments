@@ -1,0 +1,1926 @@
+import { GlowButton } from './src/ui/GlowButton';
+import { Orbit } from './src/ui/RewardMotion';
+import { AchievementBook } from './src/ui/AchievementBook';
+import { Atmosphere, palette } from './src/ui/Atmosphere';
+import { Review } from './src/ui/Review';
+import { accountReveals } from './src/domain/rewards';
+import { Gallery } from './src/ui/Gallery';
+import { Panorama } from './src/ui/Panorama';
+import { Rewards } from './src/ui/Rewards';
+import { currentBanner, canUse } from './src/domain/banners';
+import { advance, baseline, finishPractice, equip } from './src/domain/rewards';
+import { PawPrint, Pencil, Trophy, ArrowRight } from 'lucide-react-native';
+import { Badge, ClockWheel } from './src/ui/Details';
+import { Sun, Moon, Sparkles, MountainSnow, Flame } from 'lucide-react-native';
+import { catalog, reconcile as unlock, cooldown } from './src/domain/achievements';
+import { phoneAuth } from './src/auth/phone';
+import { Box, makeTheme, Mascot, XP, icons, Reveal } from './src/ui/delight';
+import { ThemeProvider } from '@shopify/restyle';
+import { choices, type Chime } from './src/ui/chimes';
+import A, { FadeInDown, FadeIn } from 'react-native-reanimated';
+import { useSounds, useFinishChime } from './src/ui/sounds';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Animated,
+  Image,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  TextInput,
+  Switch,
+  useWindowDimensions,
+  Vibration,
+  useColorScheme,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getLevelProgress } from './src/domain/progression';
+import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
+import { MOMENTS_CONFIG } from './src/domain/config';
+import { randomIdea } from './src/data/ideaJar';
+import {
+  createInitialState,
+  getCountdownRemainingMs,
+  getMeditationElapsedMs,
+  getTodayKey,
+  pauseMeditation,
+  refreshStreak,
+  resumeMeditation,
+  startMeditation,
+} from './src/domain/moments';
+import { formatDuration, nowIso } from './src/domain/time';
+import type { MomentMode, MomentsState, ScreenKey } from './src/domain/types';
+import { createMomentsRepository } from './src/data/repositories/createMomentsRepository';
+
+import {
+  companions,
+  type CompanionId,
+  type Expression,
+} from './assets/companions/catalog';
+import { earned } from './src/domain/companions';
+import { LinearGradient as Gradient } from 'expo-linear-gradient';
+
+import { useFonts, Nunito_700Bold, Nunito_900Black } from '@expo-google-fonts/nunito';
+type Glyph = keyof typeof icons;
+type Page =
+  | ScreenKey
+  | 'chime'
+  | 'intro'
+  | 'companions'
+  | 'settings'
+  | 'reminders'
+  | 'edit'
+  | 'achievements'
+  | 'summary'
+  | 'account'
+  | 'history'
+  | 'timezone';
+const appearanceKey = 'moments.appearance.v2';
+const defaults = {
+  appearance: 'light',
+  quiet: true,
+  enabled: false,
+  time: '20:30',
+  days: [0, 1, 2, 3, 4],
+  motion: false,
+  lowPower: false,
+  haptic: true,
+  sound: true,
+  chime: 'Namaste' as Chime,
+};
+const momentsRepository = createMomentsRepository();
+
+const tabs: { key: ScreenKey | 'companions'; label: string }[] = [
+  { key: 'home', label: 'Home' },
+  { key: 'meditation', label: 'Meditate' },
+  { key: 'progress', label: 'Progress' },
+  { key: 'companions', label: 'Companions' },
+  { key: 'profile', label: 'Profile' },
+];
+
+function useTicker() {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((value) => value + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+}
+
+export default function App() {
+  if (
+    momentsRepository.mode === 'local' &&
+    typeof window !== 'undefined' &&
+    (window.location.hostname === '127.0.0.1' || process.env.EXPO_PUBLIC_MOMENTS_REVIEW === '1') &&
+    new URLSearchParams(window.location.search).get('review') === '1'
+  )
+    return <Review />;
+  return <PracticeApp />;
+}
+function PracticeApp() {
+  const [fonts, fontError] = useFonts({ Nunito_700Bold, Nunito_900Black });
+  const [syncWarning, setSyncWarning] = useState(false);
+  const [linked, link] = useState(false);
+  const [signup, create] = useState(true);
+  const [phone, setPhone] = useState('');
+  const [code, setCode] = useState('');
+  const [sent, markSent] = useState(false);
+  const [busy, wait] = useState(false);
+  const saves = useRef(Promise.resolve());
+  const [prefs, save] = useState(defaults);
+  const sound = useSounds(prefs.sound);
+  const playFinish = useFinishChime(prefs.sound);
+  const [countIn, setCountIn] = useState(0);
+  const [draft, setDraft] = useState(defaults);
+  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+  const [page, go] = useState<Page>('intro');
+  const [notice, announce] = useState('');
+  const [name, edit] = useState('');
+  const [mode, setMode] = useState<MomentMode>('countdown');
+  const [showBanners, showGallery] = useState(false);
+  const [error, warn] = useState('');
+  const { height, width } = useWindowDimensions();
+  const scheme = useColorScheme();
+  const dark = prefs.appearance === 'dark' || (scheme === 'dark' && prefs.appearance === 'system');
+  const [state, setState] = useState<MomentsState>(() => createInitialState());
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [selectedCountdown, setSelectedCountdown] = useState<number>(5);
+  const [breathPhaseIndex, setBreathPhaseIndex] = useState(0);
+  const [breathRunning, setBreathRunning] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const still = reduceMotion || prefs.motion || prefs.lowPower;
+  const scroll = useRef<ScrollView>(null);
+  const breathScale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((value) => {
+        if (mounted) setReduceMotion(value);
+      })
+      .catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!breathRunning || still) {
+      breathScale.setValue(1);
+      return;
+    }
+    const breathe = Animated.timing(breathScale, {
+      toValue: breathPhaseIndex < 2 ? 1.13 : 1,
+      duration: MOMENTS_CONFIG.breathPhases[breathPhaseIndex].seconds * 1_000,
+      useNativeDriver: true,
+    });
+    breathe.start();
+    return () => breathe.stop();
+  }, [breathRunning, breathPhaseIndex, breathScale, still]);
+  const [idea] = useState(() => randomIdea());
+  const breathTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useTicker();
+
+  useEffect(() => {
+    let mounted = true;
+    void AsyncStorage.getItem(appearanceKey)
+      .then((stored) => {
+        if (!stored || !mounted) return;
+        const data = JSON.parse(stored);
+        save({ ...defaults, ...data, chime: choices.includes(data.chime) ? data.chime : defaults.chime });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setPreferencesLoaded(true);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (preferencesLoaded) void AsyncStorage.setItem(appearanceKey, JSON.stringify(prefs)).catch(() => {});
+  }, [prefs, preferencesLoaded]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      const loaded = await momentsRepository.load();
+      const member = await phoneAuth.member();
+      if (cancelled) return;
+      link(member);
+      unlock(loaded);
+      setState(loaded);
+      go(
+        loaded.receipt
+          ? 'summary'
+          : loaded.activeSessionId
+            ? 'meditation'
+            : loaded.welcomed || loaded.xp || loaded.userName !== 'Guest'
+              ? 'home'
+              : 'intro',
+      );
+      setIsHydrated(true);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    saves.current = saves.current
+      .then(() => momentsRepository.save({ ...state, currentTimeIso: nowIso() }))
+      .then(() => setSyncWarning(false))
+      .catch(() => setSyncWarning(true));
+  }, [isHydrated, state]);
+
+  useEffect(() => {
+    return () => {
+      if (breathTimer.current) clearTimeout(breathTimer.current);
+    };
+  }, []);
+
+  const activeSession = useMemo(
+    () => state.meditationSessions.find((session) => session.id === state.activeSessionId),
+    [state.activeSessionId, state.meditationSessions],
+  );
+  const todayKey = getTodayKey(state);
+  useEffect(() => {
+    if (!isHydrated) return;
+    setState((previous) => {
+      const next = { ...previous };
+      refreshStreak(next);
+      return next.currentStreak === previous.currentStreak ? previous : next;
+    });
+  }, [isHydrated, todayKey]);
+  const todayActivity = state.dayActivities.find((item) => item.dateKey === todayKey);
+  const weekDates = useMemo(() => {
+    const today = new Date(todayKey + 'T12:00:00Z');
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(today);
+      date.setUTCDate(today.getUTCDate() - (6 - index));
+      return date.toISOString().slice(0, 10);
+    });
+  }, [todayKey]);
+  const level = getLevelProgress(state.xp);
+  const ring = useRef(new Animated.Value(0.78)).current;
+  const moving = activeSession?.state === 'active';
+  useEffect(() => {
+    if (still) {
+      ring.setValue(1);
+      return;
+    }
+    const expand = (toValue: number, duration: number) =>
+      Animated.timing(ring, { toValue, duration, useNativeDriver: true });
+    if (breathRunning) {
+      const a = expand(breathPhaseIndex < 2 ? 1 : 0.78, 2500);
+      a.start();
+      return () => a.stop();
+    }
+    if (!moving) {
+      if (!activeSession) ring.setValue(0.78);
+      return;
+    }
+    const loop = Animated.loop(Animated.sequence([expand(1, 4000), expand(0.78, 5000)]), {
+      resetBeforeIteration: false,
+    });
+    loop.start();
+    return () => loop.stop();
+  }, [moving, breathRunning, breathPhaseIndex, still, ring, !!activeSession]);
+  function apply(next: MomentsState) {
+    const old = next.achievements.length;
+    unlock(next);
+    if (accountReveals(state, next).receipt) {
+      sound('unlock');
+      setState(next);
+      go('summary');
+      return;
+    }
+    if (next.achievements.length > old) {
+      announce(next.achievements[0].title + '  ·  +' + (next.xp - state.xp) + ' XP');
+      sound('unlock');
+    }
+    setState(next);
+  }
+  function appearance(value: string) {
+    save({ ...prefs, appearance: value });
+    apply({
+      ...state,
+      badgeMode: value,
+      usedDark: state.usedDark || value === 'dark',
+      restoredLight: state.restoredLight || (dark && value === 'light'),
+    });
+  }
+  function openPhone(make: boolean) {
+    create(make);
+    setCode('');
+    setPhone('');
+    markSent(false);
+    setScreen('account');
+  }
+  async function submitPhone() {
+    if (busy) return;
+    const number = phone.replace(/[ ()-]/g, '');
+    if (!/^\+[1-9]\d{7,14}$/.test(number)) return warn('Include your country code, starting with +.');
+    wait(true);
+    warn('');
+    try {
+      await saves.current;
+      if (!sent) {
+        await phoneAuth.send(number, signup);
+        markSent(true);
+        return;
+      }
+      if (!/^\d{4,10}$/.test(code)) return warn('Enter the code from your text.');
+      const loaded = await phoneAuth.verify(number, code, signup);
+      const next = { ...(signup ? state : loaded), welcomed: true };
+      unlock(next);
+      setState(next);
+      link(true);
+      setPhone('');
+      setCode('');
+      markSent(false);
+      go(next.receipt ? 'summary' : next.activeSessionId ? 'meditation' : 'home');
+    } catch (e) {
+      warn(e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      wait(false);
+    }
+  }
+
+  function setScreen(p: Page) {
+    if (busy) return;
+    if (page === 'chime') playFinish();
+    if (breathTimer.current) {
+      clearTimeout(breathTimer.current);
+      breathTimer.current = null;
+      setBreathRunning(false);
+      setBreathPhaseIndex(0);
+    }
+    warn('');
+
+    if (p !== 'profile') announce('');
+    if (p === 'edit') edit(state.userName);
+    if (p === 'timezone') edit(state.timeZone);
+    if (p === 'reminders') {
+      const [hour, minute] = prefs.time.split(':');
+      setDraft({ ...prefs, time: hour + ':' + String(Math.floor(+minute / 15) * 15).padStart(2, '0') });
+    }
+    if (p === 'companions') {
+      showGallery(false);
+    }
+    if (p === 'home' && !state.welcomed) setState({ ...state, welcomed: true });
+    go(p);
+  }
+  function complete(breath: boolean) {
+    const next = finishPractice(state, breath);
+    if (!next.receipt) return;
+    if (breath || next.totalMinutes > state.totalMinutes) {
+      if (!breath && autoFinishCountdown) playFinish(prefs.chime);
+      else sound('tap');
+      if (prefs.haptic) Vibration.vibrate(35);
+    }
+    setState(next);
+    go('summary');
+  }
+  function structuredCopy(s: MomentsState): MomentsState {
+    return JSON.parse(JSON.stringify(s));
+  }
+  function runBreathCheckIn() {
+    if (breathTimer.current) return;
+    const phases = MOMENTS_CONFIG.breathPhases;
+    function step(index: number) {
+      if (index < 0) {
+        setCountIn(-index);
+        breathTimer.current = setTimeout(() => step(index + 1), 1000);
+      } else if (index < phases.length) {
+        setCountIn(0);
+        setBreathRunning(true);
+        setBreathPhaseIndex(index);
+        breathTimer.current = setTimeout(() => step(index + 1), phases[index].seconds * 1000);
+      } else {
+        breathTimer.current = null;
+        setBreathRunning(false);
+        setBreathPhaseIndex(0);
+        complete(true);
+      }
+    }
+    step(-3);
+  }
+
+  function beginMeditation(mode: MomentMode) {
+    setState((current) => {
+      const next = structuredCopy(current);
+      next.sessionStart = baseline(current);
+      startMeditation(next, mode, mode === 'countdown' ? selectedCountdown : undefined);
+      unlock(next);
+      return { ...next, activeScreen: 'meditation', currentTimeIso: nowIso() };
+    });
+  }
+
+  function pauseOrResume() {
+    if (!activeSession) return;
+    setState((current) => {
+      const next = structuredCopy(current);
+      const session = next.meditationSessions.find((item) => item.id === current.activeSessionId);
+      if (!session) return current;
+      if (session.state === 'active') pauseMeditation(next, session.id);
+      else if (session.state === 'paused') resumeMeditation(next, session.id);
+      return { ...next, currentTimeIso: nowIso() };
+    });
+  }
+
+  const elapsed = activeSession ? getMeditationElapsedMs(activeSession) : 0;
+  const remaining = activeSession ? getCountdownRemainingMs(activeSession) : 0;
+  const autoFinishCountdown =
+    activeSession?.mode === 'countdown' && remaining === 0 && activeSession.state !== 'completed';
+
+  useEffect(() => {
+    if (autoFinishCountdown && isHydrated) complete(false);
+  }, [autoFinishCountdown]);
+
+  const available = useMemo(() => earned(state), [state]);
+  const selected = state.companion && available.includes(state.companion) ? state.companion : 'lily';
+  const id = selected;
+  const banner = currentBanner(state.bannerId, available);
+  const { accent, deep, background } = palette(banner);
+  const ink = dark ? '#fffaff' : '#291638',
+    paper = dark ? '#27223e' : '#fffdfb',
+    card = dark ? '#37314df5' : '#ffffffed',
+    soft = dark ? deep : background,
+    peach = dark ? '#48405b' : background + 'ed';
+  const theme = useMemo(() => makeTheme(ink, paper, soft, accent, deep), [ink, paper, soft, accent, deep]);
+  const w = Math.min(420, width),
+    unit = Math.min(1.09, w / 390, height / 800),
+    hero = Math.round(207 * unit);
+  const time = new Intl.DateTimeFormat('en-GB', {
+    hourCycle: 'h23',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: state.timeZone,
+  }).format(new Date());
+  const due =
+    prefs.enabled &&
+    time === prefs.time &&
+    prefs.days.includes((new Date(todayKey + 'T12:00Z').getUTCDay() + 6) % 7);
+  useEffect(() => {
+    if (due && !prefs.quiet && prefs.sound && !activeSession && page !== 'breath') sound('tap');
+  }, [due]);
+  if (!isHydrated || !preferencesLoaded || (!fonts && !fontError))
+    return <ActivityIndicator style={{ flex: 1 }} />;
+  const row = {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 9,
+  } as const;
+  const center = { alignItems: 'center', justifyContent: 'center' } as const;
+  const shadow = {
+    shadowColor: deep,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 8,
+    shadowOpacity: 0.13,
+    elevation: 3,
+  };
+  const box = { borderRadius: 24, padding: 16, gap: 9, backgroundColor: card, ...shadow };
+  const txt = (value: React.ReactNode, size = 16, heavy = true, color = ink, left = false) => (
+    <Text
+      style={{
+        fontFamily: heavy ? 'Nunito_900Black' : 'Nunito_700Bold',
+        color,
+        fontSize: size,
+        lineHeight: Math.ceil(size * 1.19),
+        ...(color === ink && size >= 20
+          ? {
+              textShadowColor: dark ? '#1f153e' : '#ffffffdd',
+              textShadowRadius: 7,
+              textShadowOffset: { width: 0, height: 1 },
+            }
+          : {}),
+        textAlign: left ? 'left' : 'center',
+      }}
+    >
+      {value}
+    </Text>
+  );
+  const icon = (name: Glyph, size = 25, color = ink) => {
+    const GlyphIcon = icons[name];
+    return (
+      <GlyphIcon
+        size={size}
+        strokeWidth={2.25}
+        color={color}
+        fill={['star', 'notifications', 'play', 'stop', 'pause', 'flame'].includes(name) ? color : 'none'}
+      />
+    );
+  };
+  const jump = (p: Page) => () => {
+    sound('tap');
+    setScreen(p);
+  };
+  function round(g: Glyph, label: string, act: () => void, raised = false) {
+    return (
+      <Pressable
+        accessibilityLabel={label}
+        accessibilityRole="button"
+        onPress={act}
+        style={[
+          center,
+          { width: 44, height: 44, borderRadius: 24 },
+          raised && { backgroundColor: card, ...shadow },
+        ]}
+      >
+        {icon(g, raised ? 21 : 28)}
+      </Pressable>
+    );
+  }
+  function btn(
+    label: string,
+    act: () => void,
+    g?: Glyph,
+    secondary = false,
+    small = false,
+    cue: 'tap' | 'manual' = 'tap',
+  ) {
+    const breath = g === 'cloudy-outline' && label === 'Take a breath';
+    const glass = secondary && !breath;
+    const color = glass ? ink : 'white';
+    return (
+      <GlowButton
+        label={label}
+        still={still}
+        dark={dark}
+        glass={glass}
+        compact={small}
+        height={small ? 44 : Math.round(56 * unit)}
+        accent={breath ? '#69dfaa' : accent}
+        deep={breath ? '#14795d' : deep}
+        onPress={() => {
+          if (cue === 'tap') sound('tap');
+          act();
+        }}
+      >
+        {g && icon(g, small ? 20 : 25, color)}
+        {txt(label, small ? 18 : 22, true, color)}
+      </GlowButton>
+    );
+  }
+  function timerOption(label: string, selected: boolean, onPress: () => void, index: number) {
+    return (
+      <View key={label} style={{ flex: 1 }}>
+        <GlowButton
+          label={label}
+          selected={selected}
+          onPress={onPress}
+          stagger={index * 0.075}
+          accent={accent}
+          deep={deep}
+          still={still}
+          dark={dark}
+          glass={!selected}
+          compact
+          height={45}
+        >
+          {txt(label, w < 350 ? 15 : 17, true, selected ? 'white' : ink)}
+        </GlowButton>
+      </View>
+    );
+  }
+  function avatar(who: CompanionId, n: number, pose: Expression = 'happy') {
+    return (
+      <Image
+        accessibilityLabel={companions[who].name}
+        source={companions[who].expressions[pose]}
+        resizeMode="contain"
+        style={{ width: n, height: n }}
+      />
+    );
+  }
+  function leaves(n: number) {
+    return (
+      <View style={{ width: n, height: n }}>
+        {(n < 32 ? [-52, 52] : [-58, -10, 53]).map((a, i) => (
+          <Gradient
+            key={a}
+            colors={['#ddeb91', '#83a246', '#59752a']}
+            style={{
+              position: 'absolute',
+              width: n * 0.68,
+              height: n * 0.68,
+              left: n * (n < 32 ? -0.11 + i * 0.53 : -0.13 + i * 0.29),
+              bottom: n * (n < 32 ? 0.12 : i === 1 ? 0.28 : 0.08),
+              borderRadius: n,
+              transform: [{ rotate: a + 'deg' }, { scaleX: n < 32 ? 0.59 : 0.44 }],
+            }}
+          />
+        ))}
+      </View>
+    );
+  }
+  function flower() {
+    return (
+      <View style={{ width: 44, height: 44, ...center }}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Gradient
+            key={i}
+            colors={['#fffef8', '#efcfac']}
+            style={{
+              position: 'absolute',
+              width: 16,
+              height: 20,
+              borderRadius: 10,
+              transform: [{ rotate: i * 72 + 'deg' }, { translateY: -12 }],
+            }}
+          />
+        ))}
+        <Gradient colors={['#ffdf83', '#e79837']} style={{ width: 15, height: 15, borderRadius: 10 }} />
+      </View>
+    );
+  }
+  function scene(
+    kind: 'solo' | 'trio' | 'portrait' | 'halo' | 'party' | 'duo' | 'mini',
+    h: number,
+    pose: Expression = 'happy',
+  ) {
+    const trio = kind === 'trio',
+      portrait = kind === 'portrait',
+      halo = kind === 'halo',
+      party = kind === 'party';
+    return (
+      <View style={{ height: h, marginHorizontal: -20, overflow: 'hidden', ...center }}>
+        {(halo || party || id === 'sol' || id === 'cloud') &&
+          [1, 0.82, 0.64].map((scale) => (
+            <Animated.View
+              key={scale}
+              style={{
+                position: 'absolute',
+                transform: [{ scale: halo ? ring : 1 }],
+                height: h * scale,
+                width: h * scale,
+                borderRadius: h,
+                backgroundColor: party ? '#e5b4ef50' : accent + '38',
+              }}
+            />
+          ))}
+        {!halo &&
+          [false, true].map((right) => (
+            <View
+              key={String(right)}
+              style={{
+                position: 'absolute',
+                bottom: 0,
+                [right ? 'right' : 'left']: 0,
+                width: w * 0.35,
+                height: h,
+                transform: [{ scaleX: right ? -1 : 1 }],
+              }}
+            >
+              {[0, 1, 2].map((i) => (
+                <Gradient
+                  key={i}
+                  colors={[
+                    dark ? '#857399' : party ? '#fff6fe' : portrait ? '#ffede4' : background,
+                    dark ? paper : party ? '#e8c6f3' : portrait ? '#f9dfd3' : accent + '90',
+                  ]}
+                  style={{
+                    position: 'absolute',
+                    width: h * 0.55,
+                    height: h * 0.55,
+                    left: i * w * 0.12 - h * 0.28,
+                    bottom: h * (0.12 - 0.055 * i),
+                    borderRadius: h,
+                  }}
+                />
+              ))}
+              {!party && (id === 'lily' || trio || portrait) && (
+                <View style={{ position: 'absolute', bottom: 14, left: portrait ? 42 : 6 }}>
+                  {leaves(trio || portrait ? 49 : 88)}
+                </View>
+              )}
+            </View>
+          ))}
+        {!portrait && !halo && (
+          <Gradient
+            colors={[party ? '#ffedff' : soft, party ? '#efd3f2' : paper, paper]}
+            style={{
+              position: 'absolute',
+              width: w * 1.12,
+              borderRadius: w,
+              height: h * 0.52,
+              bottom: -h * 0.25,
+              transform: [{ scaleX: 1.1 }],
+            }}
+          />
+        )}
+        {kind === 'solo' &&
+          id === 'lily' &&
+          [false, true].map((r) => (
+            <View
+              key={String(r)}
+              style={{ position: 'absolute', [r ? 'right' : 'left']: 30, bottom: h * 0.14 }}
+            >
+              {flower()}
+            </View>
+          ))}
+        {party && (
+          <View style={{ position: 'absolute', right: 46, top: 10, transform: [{ rotate: '16deg' }] }}>
+            {icon('star', 64, '#ffc957')}
+          </View>
+        )}
+        {halo && <Orbit size={h} still={still} />}
+        {trio || kind === 'duo' ? (
+          <View style={{ ...row, gap: 0 }}>
+            <View style={{ marginRight: -h * 0.25 }}>{avatar('cloud', h * 0.94)}</View>
+            <View style={{ zIndex: 2, top: 8 }}>{avatar('lily', h * 1.04)}</View>
+            {trio && <View style={{ marginLeft: -h * 0.24 }}>{avatar('sol', h * 0.96)}</View>}
+          </View>
+        ) : portrait ? (
+          <View
+            style={{
+              ...center,
+              width: h - 12,
+              height: h - 12,
+              borderRadius: h,
+              backgroundColor: soft,
+              borderColor: card,
+              borderWidth: 7,
+              ...shadow,
+            }}
+          >
+            {avatar(id, h * 0.88)}
+            <View style={{ position: 'absolute', right: -8, bottom: 2 }}>
+              {round('pencil', 'Choose companion', jump('companions'), true)}
+            </View>
+          </View>
+        ) : (
+          <Animated.View style={{ transform: [{ scale: halo ? breathScale : 1 }] }}>
+            <Mascot party={party} still={still || halo}>
+              {avatar(id, h * (halo ? 0.71 : 1.04), pose)}
+            </Mascot>
+          </Animated.View>
+        )}
+      </View>
+    );
+  }
+  function header(back?: Page, right?: Page) {
+    return (
+      <View style={{ ...row, height: 46 }}>
+        <View style={{ width: 44 }}>{back && round('chevron-back', 'Back', jump(back))}</View>
+        <View style={{ ...row, gap: 4 }}>
+          {['home', 'meditation', 'summary'].includes(page) && leaves(29)}
+          {txt('Moments', 30)}
+        </View>
+        <View style={{ width: 44 }}>
+          {right &&
+            round(
+              right === 'settings' ? 'settings-outline' : 'notifications-outline',
+              right === 'settings' ? 'Settings' : 'Reminders',
+              jump(right),
+            )}
+        </View>
+      </View>
+    );
+  }
+  function meter(big = false) {
+    return (
+      <View style={{ gap: 6 }}>
+        <View style={row}>
+          {txt('Level ' + level.level, big ? 28 : 19)}
+          {txt(
+            level.isMaxLevel
+              ? 'Max level'
+              : Math.floor(level.xpIntoLevel) +
+                  '/' +
+                  Math.ceil(level.nextLevelXp - level.currentLevelXp) +
+                  ' XP',
+            15,
+            false,
+          )}
+        </View>
+        <View
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: 100, now: Math.round(level.progressPercent) }}
+          style={{
+            height: big ? 21 : 15,
+            backgroundColor: dark ? '#312840' : '#ecdfd3',
+            borderRadius: 20,
+            overflow: 'hidden',
+          }}
+        >
+          <XP percent={level.progressPercent} still={still} accent={accent} deep={deep} />
+        </View>
+      </View>
+    );
+  }
+  const stats = state.lifetimeStats;
+  function totals(full = false) {
+    return (
+      <View style={row}>
+        {[stats.meditationMinutes, stats.meditationSessions, stats.checkIns].map((v, i) => (
+          <View
+            key={i}
+            style={{
+              flex: 1,
+              ...center,
+              gap: 2,
+              paddingVertical: full ? 13 : 0,
+              borderRadius: full ? 22 : 0,
+              backgroundColor: full ? [soft, peach, dark ? card : '#ebeff5'][i] : undefined,
+              borderLeftWidth: !full && i ? 1 : 0,
+              borderColor: '#b3968845',
+            }}
+          >
+            {full &&
+              (i === 1
+                ? avatar(id, 28, 'meditating')
+                : icon((['time-outline', 'flower-outline', 'cloudy-outline'] as const)[i], 28))}
+            {txt(v, full ? 23 : 21)}
+            {txt(['minutes', 'sessions', 'breaths'][i], full ? 15 : 13, false)}
+          </View>
+        ))}
+      </View>
+    );
+  }
+  function stat(g: Glyph, value: string, label: string, bg = soft) {
+    return (
+      <View
+        style={{ ...row, ...center, backgroundColor: bg, borderRadius: 20, paddingVertical: 11, flex: 1 }}
+      >
+        {icon(g, 31)}
+        <View>
+          {txt(value, 21)}
+          {txt(label, 14, false)}
+        </View>
+      </View>
+    );
+  }
+  function line(g: Glyph, label: string, act: () => void, value?: string) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={act}
+        style={{
+          ...row,
+          paddingHorizontal: 17,
+          minHeight: 49,
+          borderBottomWidth: 1,
+          borderColor: '#b3836024',
+          backgroundColor: card,
+        }}
+      >
+        {icon(g, 23)}
+        <View style={{ flex: 1 }}>{txt(label, 17, true, ink, true)}</View>
+        {value && txt(value, 14, false)}
+        {icon('chevron-forward', 18)}
+      </Pressable>
+    );
+  }
+  function group(title: string, children: React.ReactNode) {
+    return (
+      <View style={{ ...shadow, borderRadius: 20, backgroundColor: soft }}>
+        <View style={{ paddingHorizontal: 18, paddingVertical: 7 }}>{txt(title, 16, true, ink, true)}</View>
+        <View style={{ borderRadius: 19, overflow: 'hidden' }}>{children}</View>
+      </View>
+    );
+  }
+  function heading(title: string, bell = false) {
+    return (
+      <View style={{ ...row, height: 78 }}>
+        {txt(title, 31)}
+        <View style={{ ...center, flex: 1, height: 78, overflow: 'hidden' }}>
+          <Gradient
+            colors={[soft, accent]}
+            style={{ position: 'absolute', width: 155, height: 107, borderRadius: 85, bottom: -64 }}
+          />
+          {bell ? (
+            <View style={{ zIndex: 2, transform: [{ rotate: '15deg' }] }}>
+              {icon('notifications', 59, '#efb056')}
+            </View>
+          ) : (
+            <View style={row}>
+              {flower()}
+              {flower()}
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  }
+  const input = {
+    ...box,
+    fontFamily: 'Nunito_700Bold',
+    fontSize: 19,
+    color: ink,
+    textAlign: 'center',
+  } as const;
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const recent = state.activityRecords.filter((a) => a.activityType === 'meditation');
+  const currentHour = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: state.timeZone, hourCycle: 'h23', hour: '2-digit' }).format(
+      new Date(),
+    ),
+  );
+  const startBreath = () => {
+    go('breath');
+    runBreathCheckIn();
+  };
+  function landscape(zoom: number) {
+    const size = banner.cast.length === 1 ? Math.min((w - 40) * zoom, hero * 2.85) : w;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={companions[id].name + ' · ' + banner.name + ' · Change banner'}
+        onPress={() => {
+          setScreen('companions');
+          showGallery(true);
+        }}
+        style={{ alignItems: 'center', marginHorizontal: -20, overflow: 'hidden' }}
+      >
+        <Panorama banner={banner} visitor={id} width={size} still={still} transparent />
+      </Pressable>
+    );
+  }
+  const active = page === 'meditation' && activeSession;
+  const timerHint = (date?: string) => (cooldown(date) ? txt(cooldown(date), 14, false) : null);
+  const won = new Set(state.achievements.map((a) => a.id));
+  const unlocked = catalog.filter((a) => won.has(a.id));
+  const milestone = [5, 10, 15, 20, 25, 35, 40, 50, 60, 90, 99].find((n) => n > level.level) ?? 99;
+  function render() {
+    switch (page) {
+      case 'intro':
+        return (
+          <>
+            {txt('Moments', 49)}
+            {txt('Find your companion', 21, false)}
+            {scene('solo', hero * 1.29)}
+            {txt('Make time\nfor you', 43)}
+            {btn('Continue as Guest', () => setScreen('home'))}
+            {btn('Create account', () => openPhone(true), 'person-outline', true, true)}
+            <Pressable accessibilityRole="button" onPress={() => openPhone(false)}>
+              {txt('Sign in with phone', 18)}
+            </Pressable>
+          </>
+        );
+      case 'account':
+        return (
+          <>
+            {header(state.welcomed ? 'settings' : 'intro')}
+            {scene('duo', hero * 0.8)}
+            {txt(sent ? 'Check your texts' : signup ? 'Create account' : 'Phone sign-in', 30)}
+            {txt(
+              sent
+                ? 'Enter the code sent to ' + phone
+                : signup
+                  ? 'Keep your guest progress by linking a new phone number.'
+                  : 'Sign in to an existing account. Its progress will open separately from this guest practice.',
+              17,
+              false,
+            )}
+            <TextInput
+              accessibilityLabel={sent ? 'Verification code' : 'Phone number'}
+              style={input}
+              placeholderTextColor={ink + '88'}
+              placeholder={sent ? 'Verification code' : '+1 555 123 4567'}
+              keyboardType={sent ? 'number-pad' : 'phone-pad'}
+              value={sent ? code : phone}
+              onChangeText={sent ? setCode : setPhone}
+              maxLength={sent ? 10 : 24}
+            />
+            {momentsRepository.mode === 'local' &&
+              txt('Local preview · SMS is disabled. Continue as a guest to explore.', 15, false)}
+            {!!error && txt(error, 15)}
+            {busy ? <ActivityIndicator /> : btn(sent ? 'Verify code' : 'Send code', submitPhone)}
+            {sent &&
+              btn(
+                'Change phone number',
+                () => {
+                  setCode('');
+                  markSent(false);
+                },
+                undefined,
+                true,
+                true,
+              )}
+            {btn(
+              state.welcomed ? 'Back to settings' : 'Continue as Guest',
+              () => setScreen(state.welcomed ? 'settings' : 'home'),
+              undefined,
+              true,
+              true,
+            )}
+          </>
+        );
+      case 'home':
+        return (
+          <>
+            {header(undefined, 'reminders')}
+            {txt('Good ' + (currentHour < 12 ? 'morning' : currentHour < 18 ? 'afternoon' : 'evening'), 34)}
+            {txt(
+              currentHour < 12
+                ? 'A fresh start, one breath at a time.'
+                : currentHour < 18
+                  ? 'Take a moment for yourself.'
+                  : 'Unwind, breathe and recharge.',
+              16,
+              false,
+            )}
+            {landscape(1.53)}
+            <View style={{ gap: 5 }}>
+              {btn('Take a breath', startBreath, 'cloudy-outline', true)}
+              {timerHint(state.rewardCooldowns.checkInLastAwardedAt)}
+            </View>
+            <View style={{ gap: 5 }}>
+              {btn('Start meditation', () => setScreen('meditation'), 'play')}
+              {timerHint(state.rewardCooldowns.meditationLastAwardedAt)}
+            </View>
+            <View style={row}>
+              {stat('time-outline', (todayActivity?.meditationMinutes ?? 0) + ' min', 'today')}
+              {stat('flame-outline', state.currentStreak + '-day', 'streak')}
+            </View>
+            <Pressable accessibilityRole="button" onPress={jump('progress')} style={box}>
+              <View style={row}>
+                {icon('ribbon', 42, dark ? accent : deep)}
+                <View style={{ flex: 1 }}>{meter()}</View>
+              </View>
+              {totals()}
+            </Pressable>
+          </>
+        );
+      case 'profile':
+        return (
+          <>
+            <View style={row}>
+              <View style={{ ...row, ...shadow, gap: 0, borderRadius: 26, backgroundColor: card }}>
+                {(['light', 'dark'] as const).map((a) => (
+                  <Pressable
+                    key={a}
+                    accessibilityRole="button"
+                    accessibilityLabel={a + ' mode'}
+                    onPress={() => appearance(a)}
+                    style={{
+                      padding: 9,
+                      borderRadius: 24,
+                      backgroundColor: (a === 'dark') === dark ? soft : card,
+                    }}
+                  >
+                    {a === 'light' ? <Sun size={20} color={ink} /> : <Moon size={20} color={ink} />}
+                  </Pressable>
+                ))}
+              </View>
+              {txt('Moments', w < 360 ? 24 : 28)}
+              <View style={{ width: w < 360 ? 44 : 76, alignItems: 'flex-end' }}>
+                {round('settings-outline', 'Settings', jump('settings'))}
+              </View>
+            </View>
+            {landscape(1.48)}
+            <View style={{ gap: 5, alignItems: 'center', marginTop: -9 }}>
+              <View style={{ ...row, ...center, gap: 6, paddingLeft: w > 350 ? 42 : 0 }}>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{ color: ink, fontFamily: 'Nunito_900Black', fontSize: 29, maxWidth: w - 150 }}
+                >
+                  {state.userName}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit Nickname"
+                  hitSlop={4}
+                  onPress={jump('edit')}
+                  style={({ pressed }) => ({
+                    ...shadow,
+                    ...center,
+                    width: 36,
+                    height: 36,
+                    borderRadius: 18,
+                    backgroundColor: pressed ? soft : card,
+                  })}
+                >
+                  <Pencil color={ink} size={18} strokeWidth={2.6} />
+                </Pressable>
+              </View>
+              <View
+                style={{
+                  ...shadow,
+                  borderRadius: 22,
+                  paddingVertical: 4,
+                  paddingHorizontal: 25,
+                  backgroundColor: soft,
+                }}
+              >
+                {txt('Level ' + level.level, 18)}
+              </View>
+            </View>
+            <View style={{ gap: 3, paddingHorizontal: 16 }}>
+              <View style={{ alignSelf: 'flex-end' }}>
+                {txt(
+                  level.isMaxLevel
+                    ? 'Max level'
+                    : Math.floor(level.xpIntoLevel) +
+                        '/' +
+                        Math.ceil(level.nextLevelXp - level.currentLevelXp) +
+                        ' XP',
+                  14,
+                )}
+              </View>
+              <View style={{ borderRadius: 20, height: 15, backgroundColor: dark ? card : '#ebddd2' }}>
+                <XP percent={level.progressPercent} still={still} accent={accent} deep={deep} />
+              </View>
+            </View>
+            <View style={{ ...row, gap: 6 }}>
+              {[stats.meditationMinutes, stats.meditationSessions, state.currentStreak].map((n, i) => (
+                <View
+                  key={i}
+                  style={{
+                    ...shadow,
+                    ...center,
+                    borderWidth: 1,
+                    borderColor: '#ffffff66',
+                    flex: 1,
+                    gap: 2,
+                    backgroundColor: i === 2 && !dark ? '#ffecd7' : peach,
+                    paddingVertical: 9,
+                    borderRadius: 18,
+                  }}
+                >
+                  {i === 2 ? (
+                    <Flame fill="#ffb656" color="#ed8843" size={26} />
+                  ) : (
+                    icon(i === 0 ? 'flower-outline' : 'calendar-outline', 23)
+                  )}
+                  <View>
+                    {txt(n, 21)}
+                    {txt(['minutes', 'sessions', 'day streak'][i], 13)}
+                  </View>
+                </View>
+              ))}
+            </View>
+            <Pressable style={{ ...box, padding: 12 }} onPress={jump('achievements')}>
+              <View style={row}>
+                <MountainSnow color={ink} size={32} />
+                <View style={{ flex: 1 }}>
+                  {txt('Next Milestone', 16, true, ink, true)}
+                  {txt(
+                    level.isMaxLevel ? 'All levels reached' : 'Reach Level ' + milestone,
+                    14,
+                    false,
+                    ink,
+                    true,
+                  )}
+                </View>
+                <View style={{ backgroundColor: soft, borderRadius: 15, padding: 7 }}>
+                  {txt(level.level + ' / ' + milestone + ' levels', 12)}
+                </View>
+              </View>
+              <View style={{ borderRadius: 20, height: 14, backgroundColor: dark ? paper : '#ebddd2' }}>
+                <XP percent={(100 * level.level) / milestone} still={still} accent={accent} deep={deep} />
+              </View>
+            </Pressable>
+            <View style={{ ...row, gap: 4 }}>
+              <View style={{ ...row, gap: 5 }}>
+                {w >= 355 && <Sparkles size={21} color={dark ? accent : deep} />}
+                {txt('Achievements', w < 355 ? 17 : 19)}
+              </View>
+              <GlowButton
+                label="See All"
+                onPress={jump('achievements')}
+                still={still}
+                accent={accent}
+                deep={deep}
+                compact
+                height={41}
+              >
+                <Trophy color="white" size={16} />
+                {txt('See All', 14, true, 'white')}
+                <ArrowRight color="white" size={15} />
+              </GlowButton>
+            </View>
+            <View style={row}>
+              {[...unlocked, ...catalog.filter((a) => !won.has(a.id) && !a.hidden)].slice(0, 4).map((a) => (
+                <Pressable key={a.id} accessibilityLabel={a.title} onPress={jump('achievements')}>
+                  <Badge id={a.id} locked={!won.has(a.id)} size={60 * unit} />
+                </Pressable>
+              ))}
+            </View>
+            {notice && txt(notice, 15)}
+          </>
+        );
+      case 'companions':
+        return (
+          <>
+            <View style={row}>
+              {round('chevron-back', 'Back', jump('profile'), true)}
+              <View style={row}>
+                {leaves(25)}
+                {txt('Moments', 25)}
+              </View>
+              {round(
+                dark ? 'contrast-outline' : 'moon-outline',
+                'Switch theme',
+                () => appearance(dark ? 'light' : 'dark'),
+                true,
+              )}
+            </View>
+            <Gallery
+              width={w - 40}
+              selected={selected}
+              owned={available}
+              equipped={banner}
+              still={still}
+              ink={ink}
+              card={card}
+              soft={soft}
+              startBanners={showBanners}
+              onBanner={(b) => {
+                if (canUse(b, available)) {
+                  setState({ ...state, bannerId: b.id });
+                  sound('tap');
+                }
+              }}
+              onEquip={(c) => {
+                const next = accountReveals(state, equip(state, c), true);
+                setState(next);
+                sound(next.receipt ? 'unlock' : 'tap');
+                if (next.receipt) go('summary');
+              }}
+              scrollTop={() => scroll.current?.scrollTo({ y: 0, animated: !still })}
+            />
+          </>
+        );
+      case 'achievements':
+        return (
+          <>
+            {header('profile')}
+            <AchievementBook
+              won={won}
+              id={id}
+              dark={dark}
+              still={still}
+              ink={ink}
+              accent={accent}
+              deep={deep}
+              width={w - 40}
+            />
+          </>
+        );
+      case 'edit':
+      case 'timezone':
+        return (
+          <>
+            {header('profile')}
+            {page === 'edit' ? (
+              <View style={{ ...row, ...center, gap: 12, alignItems: 'flex-end' }}>
+                {leaves(38)}
+                <View
+                  style={{
+                    ...shadow,
+                    ...center,
+                    backgroundColor: soft + '99',
+                    width: hero * 0.89,
+                    height: hero * 0.89,
+                    borderRadius: hero,
+                    borderWidth: 7,
+                    borderColor: card,
+                  }}
+                >
+                  <Mascot still={still} party={false}>
+                    {avatar(id, hero * 0.76)}
+                  </Mascot>
+                </View>
+                {leaves(38)}
+              </View>
+            ) : (
+              scene('portrait', hero)
+            )}
+            {txt(page === 'edit' ? 'Edit Nickname' : 'Time zone', 30)}
+            {txt(
+              page === 'edit'
+                ? 'Choose a nickname for your\nMoments journey.'
+                : 'Region/City (for example, America/New_York)',
+              18,
+              false,
+            )}
+            <TextInput
+              accessibilityLabel={page === 'edit' ? 'Nickname' : 'Time zone'}
+              style={
+                page === 'edit'
+                  ? {
+                      ...input,
+                      borderRadius: 32,
+                      marginHorizontal: 6,
+                      paddingVertical: 13,
+                      fontSize: 21,
+                      backgroundColor: card,
+                    }
+                  : input
+              }
+              selectTextOnFocus={page === 'edit'}
+              value={name}
+              maxLength={page === 'edit' ? 24 : 60}
+              onChangeText={edit}
+            />
+            {error && txt(error)}
+            {btn(
+              'Save',
+              () => {
+                const value = name.trim();
+                if (!value) return warn('Please enter a value.');
+                const next = { ...state };
+                if (page === 'edit') {
+                  if (value !== state.userName) {
+                    next.userName = value;
+                    next.nicknameUpdated = true;
+                    next.nicknameChanges = (state.nicknameChanges ?? 0) + 1;
+                  }
+                } else {
+                  try {
+                    new Intl.DateTimeFormat('en', { timeZone: value });
+                    next.timeZone = value;
+                  } catch {
+                    return warn('Please check the time zone.');
+                  }
+                }
+                unlock(next);
+                accountReveals(state, next);
+                setState(next);
+                if (next.receipt) {
+                  sound('unlock');
+                  go('summary');
+                } else {
+                  sound('tap');
+                  setScreen('profile');
+                }
+              },
+              'checkmark',
+              false,
+              false,
+              'manual',
+            )}
+          </>
+        );
+      case 'progress':
+        return (
+          <>
+            {header(undefined, 'settings')}
+            <View style={row}>
+              {txt('Progress', 31, true, ink, true)}
+              <View style={{ ...row, backgroundColor: card, borderRadius: 21, paddingHorizontal: 11 }}>
+                {avatar(id, 36)}
+                {txt(companions[id].name, 15)}
+              </View>
+            </View>
+            {landscape(1.15)}
+            <View style={{ ...box, backgroundColor: soft }}>{meter(true)}</View>
+            <Pressable style={{ ...box, backgroundColor: peach }} onPress={jump('history')}>
+              <View style={row}>
+                {icon('flame', 29, '#f09252')}
+                <View style={{ flex: 1 }}>
+                  {txt(state.currentStreak + '-day streak', 21, true, ink, true)}
+                </View>
+                {icon('chevron-forward', 18)}
+              </View>
+              <View style={row}>
+                {weekDates.map((d) => {
+                  const checked = state.streakDates.includes(d);
+                  return (
+                    <View key={d} style={{ ...center, gap: 6 }}>
+                      {txt(days[(new Date(d + 'T12:00Z').getUTCDay() + 6) % 7], 13)}
+                      <View
+                        style={{
+                          ...center,
+                          borderRadius: 18,
+                          width: 29,
+                          height: 29,
+                          backgroundColor: checked ? deep : card,
+                        }}
+                      >
+                        {checked && avatar(id, 26)}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </Pressable>
+            {totals(true)}
+            {txt('Recent session', 21, true, ink, true)}
+            <View style={{ ...shadow, borderRadius: 19, overflow: 'hidden' }}>
+              {line(
+                'flower-outline',
+                recent.length ? 'Meditation' : 'Session history',
+                jump('history'),
+                recent.length ? recent[0].validatedDurationMinutes + ' min' : 'No sessions yet',
+              )}
+            </View>
+          </>
+        );
+      case 'history':
+        return (
+          <>
+            {header('progress')}
+            {txt('Practice history', 30)}
+            {txt('Longest streak · ' + state.longestStreak + ' days')}
+            {!state.activityRecords.length && txt(idea, 19, false)}
+            {state.activityRecords.map((a) => (
+              <View key={a.id} style={box}>
+                {txt(
+                  a.activityType === 'meditation'
+                    ? a.validatedDurationMinutes + ' min meditation'
+                    : 'Guided breath',
+                  18,
+                )}
+                {txt(
+                  new Date(a.completedAt).toLocaleString(undefined, { timeZone: state.timeZone }) +
+                    ' · +' +
+                    a.xpAwarded +
+                    ' XP',
+                  15,
+                  false,
+                )}
+              </View>
+            ))}
+          </>
+        );
+      case 'breath':
+        return (
+          <A.View
+            entering={still ? undefined : FadeInDown.duration(370)}
+            style={{ flexGrow: 1, justifyContent: 'space-evenly', gap: 12 }}
+          >
+            {header('home')}
+            {scene('halo', hero * 1.53, 'meditating')}
+            <A.View
+              accessibilityLiveRegion="polite"
+              key={countIn}
+              entering={still ? undefined : FadeIn.duration(170)}
+            >
+              {countIn ? (
+                <>
+                  {txt(String(countIn), 64)}
+                  {txt('Get ready', 20, false)}
+                </>
+              ) : (
+                <>
+                  {txt(MOMENTS_CONFIG.breathPhases[breathPhaseIndex].label, 40)}
+                  {txt(breathPhaseIndex + 1 + ' of 4', 22, false)}
+                  <View style={{ ...row, ...center }}>
+                    {MOMENTS_CONFIG.breathPhases.map((a, i) => (
+                      <View
+                        key={a.label}
+                        style={{
+                          height: 15,
+                          width: 15,
+                          borderRadius: 9,
+                          backgroundColor: i === breathPhaseIndex ? deep : accent + '66',
+                        }}
+                      />
+                    ))}
+                  </View>
+                </>
+              )}
+            </A.View>
+          </A.View>
+        );
+      case 'chime':
+        return (
+          <>
+            {header('meditation')}
+            {txt('Finish chime', 32)}
+            {landscape(1.1)}
+            {txt(
+              prefs.sound
+                ? 'Tap a sound to listen and save it.'
+                : 'Sound is off in Settings. Your choice will still be saved.',
+              16,
+              false,
+            )}
+            {group(
+              'At the end of your countdown',
+              choices.map((name) => (
+                <Pressable
+                  key={name}
+                  accessibilityRole="radio"
+                  accessibilityLabel={name}
+                  accessibilityState={{ checked: prefs.chime === name }}
+                  onPress={() => {
+                    save({ ...prefs, chime: name });
+                    playFinish(name);
+                  }}
+                  style={{
+                    ...row,
+                    backgroundColor: card,
+                    padding: 15,
+                    borderBottomWidth: 1,
+                    borderColor: soft,
+                  }}
+                >
+                  {icon('volume-medium-outline', 22)}
+                  <View style={{ flex: 1 }}>{txt(name, 17, true, ink, true)}</View>
+                  {prefs.chime === name && icon('checkmark', 23, dark ? ink : deep)}
+                </Pressable>
+              )),
+            )}
+            {btn('Done', () => setScreen('meditation'), 'checkmark')}
+          </>
+        );
+      case 'meditation':
+        if (activeSession)
+          return (
+            <>
+              {txt(
+                formatDuration(
+                  activeSession.mode === 'countdown' ? Math.ceil(remaining / 1000) * 1000 : elapsed,
+                ),
+                72,
+              )}
+              {scene('halo', hero * 1.5, 'meditating')}
+              {btn(
+                activeSession.state === 'paused' ? 'Resume' : 'Pause',
+                pauseOrResume,
+                activeSession.state === 'paused' ? 'play' : 'pause',
+              )}
+              {btn('End', () => complete(false), 'stop', true)}
+            </>
+          );
+        return (
+          <>
+            {header('home')}
+            {txt('Meditate', 33)}
+            {txt('Choose a time and setting.', 17, false)}
+            <View style={{ ...box, ...row, borderRadius: 30, padding: 6 }}>
+              {(['countdown', 'countup'] as const).map((m, index) =>
+                timerOption(m === 'countup' ? 'Count up' : 'Countdown', mode === m, () => setMode(m), index),
+              )}
+            </View>
+            {mode === 'countdown' && (
+              <View style={{ ...row, gap: w < 350 ? 6 : 9 }}>
+                {MOMENTS_CONFIG.countdownDurations.map((n, index) =>
+                  timerOption(n + 'm', selectedCountdown === n, () => setSelectedCountdown(n), index + 2),
+                )}
+              </View>
+            )}
+            {landscape(1.25)}
+            <View style={{ backgroundColor: peach, borderRadius: 48 }}>
+              {txt(formatDuration(mode === 'countdown' ? selectedCountdown * 60000 : 0), 54)}
+            </View>
+            <View style={{ ...shadow, borderRadius: 22, overflow: 'hidden' }}>
+              {line(
+                'volume-medium-outline',
+                'Finish chime',
+                jump('chime'),
+                prefs.sound ? prefs.chime : 'Muted',
+              )}
+            </View>
+            {btn('Start meditation', () => beginMeditation(mode), 'flower-outline')}
+          </>
+        );
+      case 'summary': {
+        const r = state.receipt;
+        if (!r) return btn('Home', jump('home'));
+        return (
+          <Rewards
+            key={r.source + '-' + r.index}
+            banner={banner}
+            receipt={r}
+            id={id}
+            still={still}
+            width={w}
+            ink={ink}
+            dark={dark}
+            accent={accent}
+            deep={deep}
+            onNext={(use) => {
+              playFinish();
+              const next = advance(state, r.index, use);
+              setState(next);
+              if (!next.receipt)
+                go(
+                  r.source.startsWith('gallery-')
+                    ? 'companions'
+                    : r.source.startsWith('profile-')
+                      ? 'profile'
+                      : 'home',
+                );
+              else sound('unlock');
+            }}
+          />
+        );
+      }
+      case 'social':
+        return (
+          <>
+            {header()}
+            {scene('duo', hero)}
+            {txt('Practice together', 39)}
+            {txt('Coming later', 21, false)}
+            {btn('Home', () => setScreen('home'), 'home-outline')}
+          </>
+        );
+      case 'settings':
+        return (
+          <>
+            {header('profile')}
+            {heading('Settings')}
+            {group(
+              'Account',
+              <>
+                {line('person-outline', 'Edit Nickname', jump('edit'))}
+                {line('globe-outline', 'Time zone', jump('timezone'))}
+              </>,
+            )}
+            {group(
+              'Preferences',
+              <>
+                {line('calendar-outline', 'Reminders', jump('reminders'))}
+                <View style={{ ...row, padding: 14, backgroundColor: card }}>
+                  <View style={{ flex: 1 }}>
+                    {txt('Low Power Mode', 17, true, ink, true)}
+                    {txt('Pause animations across Moments.', 13, false, ink, true)}
+                  </View>
+                  <Switch
+                    accessibilityLabel="Low Power Mode"
+                    value={prefs.lowPower}
+                    trackColor={{ true: deep }}
+                    onValueChange={(lowPower) => save({ ...prefs, lowPower })}
+                  />
+                </View>
+                {line(
+                  'volume-high-outline',
+                  'Sound',
+                  () => save({ ...prefs, sound: !prefs.sound }),
+                  prefs.sound ? 'On' : 'Off',
+                )}
+                {line(
+                  'phone-portrait-outline',
+                  'Haptics',
+                  () => save({ ...prefs, haptic: !prefs.haptic }),
+                  prefs.haptic ? 'On' : 'Off',
+                )}
+              </>,
+            )}
+            {group(
+              'Accessibility',
+              <>
+                {line(
+                  'walk-outline',
+                  'Reduce motion',
+                  () => save({ ...prefs, motion: !prefs.motion }),
+                  prefs.motion || reduceMotion ? 'On' : 'Off',
+                )}
+                {line(
+                  'contrast-outline',
+                  'Appearance',
+                  () =>
+                    appearance(
+                      prefs.appearance === 'light'
+                        ? 'dark'
+                        : prefs.appearance === 'dark'
+                          ? 'system'
+                          : 'light',
+                    ),
+                  prefs.appearance,
+                )}
+              </>,
+            )}
+            {syncWarning && txt('Sync pending. Check your connection and database setup.', 14, false)}
+            {line('people-outline', 'Practice together', jump('social'))}
+            {linked ? (
+              line('log-out-outline', 'Sign out', async () => {
+                try {
+                  await saves.current;
+                  await phoneAuth.signOut();
+                  link(false);
+                  setState(createInitialState());
+                  go('intro');
+                } catch {
+                  warn('Unable to sign out. Try again.');
+                }
+              })
+            ) : (
+              <>
+                {line('person-outline', 'Create account', () => openPhone(true))}
+                {line('phone-portrait-outline', 'Sign in with phone', () => openPhone(false))}
+                {line('log-out-outline', 'Return to welcome', jump('intro'))}
+              </>
+            )}
+            {!!error && txt(error)}
+          </>
+        );
+      case 'reminders':
+        return (
+          <>
+            {header('profile')}
+            {heading('Reminders', true)}
+            <View style={{ ...box, ...row }}>
+              {icon('notifications-outline')}
+              {txt('Daily reminder', 18)}
+              <Switch
+                accessibilityLabel="Daily reminder"
+                trackColor={{ true: accent }}
+                value={draft.enabled}
+                onValueChange={(enabled) => setDraft({ ...draft, enabled })}
+              />
+            </View>
+            <View style={{ ...box, ...row }}>
+              {icon('time-outline')}
+              {txt('Time', 17)}
+              <View style={{ flex: 1 }}>
+                <ClockWheel
+                  time={draft.time}
+                  change={(time) => setDraft((d) => ({ ...d, time }))}
+                  ink={ink}
+                  soft={soft}
+                />
+              </View>
+            </View>
+            {txt('Weekdays', 18, true, ink, true)}
+            <View style={{ ...row, gap: 4 }}>
+              {days.map((d, i) => {
+                const on = draft.days.includes(i);
+                return (
+                  <Pressable
+                    key={d}
+                    onPress={() =>
+                      setDraft({
+                        ...draft,
+                        days: on ? draft.days.filter((n) => n !== i) : [...draft.days, i],
+                      })
+                    }
+                    style={{
+                      flex: 1,
+                      borderRadius: 13,
+                      paddingVertical: 13,
+                      backgroundColor: on ? deep : card,
+                    }}
+                  >
+                    {txt(d, 14, true, on ? 'white' : ink)}
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={{ ...box, ...row }}>
+              {icon('moon-outline')}
+              <View style={{ flex: 1 }}>
+                {txt('Quiet reminder', 18, true, ink, true)}
+                {txt('Show a gentle in-app reminder without sound.', 15, false, ink, true)}
+              </View>
+              <Switch
+                accessibilityLabel="Quiet reminder"
+                trackColor={{ true: accent }}
+                value={draft.quiet}
+                onValueChange={(quiet) => setDraft({ ...draft, quiet })}
+              />
+            </View>
+            {txt('Reminders appear while Moments is open.', 15, false)}
+            {error && txt(error)}
+            {btn(
+              'Save',
+              () => {
+                if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.time) || (draft.enabled && !draft.days.length))
+                  return warn('Choose at least one day.');
+                save(draft);
+                setScreen('settings');
+              },
+              'checkmark',
+            )}
+          </>
+        );
+    }
+  }
+  const hide = active || ['summary', 'intro', 'account'].includes(page);
+  const tab =
+    page === 'breath' || page === 'chime'
+      ? 'meditation'
+      : page === 'social'
+        ? 'home'
+        : page === 'history'
+          ? 'progress'
+          : tabs.some((t) => t.key === page)
+            ? page
+            : 'profile';
+  return (
+    <ThemeProvider theme={theme}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: width > w ? '#ece5dd' : paper, alignItems: 'center' }}>
+        <ExpoStatusBar style={dark ? 'light' : 'dark'} />
+        <Gradient
+          colors={dark ? [paper, '#30283f'] : [background, paper]}
+          style={{
+            width: w,
+            flex: 1,
+            maxHeight: 920,
+            marginVertical: 'auto',
+            overflow: 'hidden',
+            borderRadius: width > w ? 32 : 0,
+            ...shadow,
+          }}
+        >
+          <Atmosphere
+            banner={banner}
+            still={still}
+            dark={dark}
+            hour={currentHour}
+            practice={!!active || page === 'breath'}
+            subtle={
+              ![
+                'home',
+                'profile',
+                'edit',
+                'progress',
+                'meditation',
+                'chime',
+                'breath',
+                'achievements',
+                'companions',
+              ].includes(page)
+            }
+          />
+          {due && !hide && (
+            <Pressable onPress={jump('meditation')} style={{ backgroundColor: soft, padding: 9 }}>
+              {txt('Time for a mindful moment  ›')}
+            </Pressable>
+          )}
+          <ScrollView
+            ref={scroll}
+            key={page === 'summary' ? page + state.receipt?.index : page}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{
+              flexGrow: 1,
+              paddingHorizontal: 20,
+              paddingVertical: 16,
+              paddingBottom: page === 'edit' ? Math.round(hero * 0.53) : 16,
+              gap: page === 'profile' ? 8 : page === 'companions' ? 5 : 12,
+              justifyContent: hide
+                ? 'space-evenly'
+                : page === 'companions' || page === 'achievements' || page === 'history'
+                  ? 'flex-start'
+                  : 'space-between',
+            }}
+          >
+            {render()}
+          </ScrollView>
+          {!hide && (
+            <Box
+              backgroundColor="paper"
+              paddingVertical="s"
+              paddingHorizontal="m"
+              borderRadius="round"
+              style={{
+                ...row,
+                gap: 1,
+                paddingHorizontal: 6,
+                borderTopWidth: 1,
+                borderColor: '#c7865228',
+                borderRadius: 24,
+              }}
+            >
+              {tabs.map((t, i) => (
+                <Pressable
+                  key={t.key}
+                  accessibilityRole="tab"
+                  accessibilityLabel={t.label}
+                  accessibilityState={{ selected: t.key === tab }}
+                  onPress={() => setScreen(t.key)}
+                  style={{
+                    ...center,
+                    flex: t.key === 'companions' ? 1.53 : 1,
+                    paddingVertical: 6,
+                    backgroundColor: t.key === tab ? (dark ? deep : accent + '55') : 'transparent',
+                    borderRadius: 22,
+                  }}
+                >
+                  {t.key === 'companions' ? (
+                    <PawPrint size={24} color={t.key === tab && !dark ? deep : ink} />
+                  ) : (
+                    icon(
+                      (
+                        [
+                          'home-outline',
+                          'flower-outline',
+                          'stats-chart',
+                          'people-outline',
+                          'person-outline',
+                        ] as const
+                      )[i],
+                      26,
+                      t.key === tab && !dark ? deep : ink,
+                    )
+                  )}
+                  {txt(t.label, w < 355 ? 10 : 12)}
+                </Pressable>
+              ))}
+            </Box>
+          )}
+        </Gradient>
+      </SafeAreaView>
+    </ThemeProvider>
+  );
+}

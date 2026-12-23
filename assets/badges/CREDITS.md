@@ -1,0 +1,1 @@
+Badge artwork adapts [Twemoji](https://github.com/jdecked/twemoji) by Twitter and other contributors, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The icons have been scaled and mounted on custom scalloped medallions.

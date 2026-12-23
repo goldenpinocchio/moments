@@ -1,0 +1,569 @@
+[
+  {
+    "id": "first-steps",
+    "title": "First Steps",
+    "hint": "Complete 3 meditations",
+    "xp": 55,
+    "metric": "sessions",
+    "target": 3,
+    "hidden": false
+  },
+  {
+    "id": "lucky-seven",
+    "title": "Lucky Seven",
+    "hint": "Complete 7 meditations",
+    "xp": 77,
+    "metric": "sessions",
+    "target": 7,
+    "hidden": false
+  },
+  {
+    "id": "growing-slowly",
+    "title": "Growing Slowly",
+    "hint": "Complete 10 meditations",
+    "xp": 111,
+    "metric": "sessions",
+    "target": 10,
+    "hidden": false
+  },
+  {
+    "id": "flourishing",
+    "title": "Flourishing",
+    "hint": "Complete 75 meditations",
+    "xp": 333,
+    "metric": "sessions",
+    "target": 75,
+    "hidden": false
+  },
+  {
+    "id": "slow-and-steady",
+    "title": "Slow and Steady",
+    "hint": "Complete 150 meditations",
+    "xp": 555,
+    "metric": "sessions",
+    "target": 150,
+    "hidden": false
+  },
+  {
+    "id": "the-sanctuary",
+    "title": "The Sanctuary",
+    "hint": "Complete 250 meditations",
+    "xp": 777,
+    "metric": "sessions",
+    "target": 250,
+    "hidden": false
+  },
+  {
+    "id": "beyond-the-ordinary",
+    "title": "Beyond the Ordinary",
+    "hint": "Complete 500 meditations",
+    "xp": 1111,
+    "metric": "sessions",
+    "target": 500,
+    "hidden": false
+  },
+  {
+    "id": "one-thousand-moments",
+    "title": "One Thousand Moments",
+    "hint": "Complete 1,000 meditations",
+    "xp": 7777,
+    "metric": "sessions",
+    "target": 1000,
+    "hidden": false
+  },
+  {
+    "id": "just-breathe",
+    "title": "Just Breathe",
+    "hint": "Take 25 guided breaths",
+    "xp": 77,
+    "metric": "breaths",
+    "target": 25,
+    "hidden": false
+  },
+  {
+    "id": "winds-of-change",
+    "title": "Winds of Change",
+    "hint": "Take 50 guided breaths",
+    "xp": 111,
+    "metric": "breaths",
+    "target": 50,
+    "hidden": false
+  },
+  {
+    "id": "breath-of-life",
+    "title": "Breath of Life",
+    "hint": "Take 100 guided breaths",
+    "xp": 777,
+    "metric": "breaths",
+    "target": 100,
+    "hidden": false
+  },
+  {
+    "id": "ocean-breathing",
+    "title": "Ocean Breathing",
+    "hint": "Take 200 guided breaths",
+    "xp": 777,
+    "metric": "breaths",
+    "target": 200,
+    "hidden": false
+  },
+  {
+    "id": "light-as-air",
+    "title": "Light as Air",
+    "hint": "Take 300 guided breaths",
+    "xp": 777,
+    "metric": "breaths",
+    "target": 300,
+    "hidden": false
+  },
+  {
+    "id": "endless-breeze",
+    "title": "Endless Breeze",
+    "hint": "Take 500 guided breaths",
+    "xp": 777,
+    "metric": "breaths",
+    "target": 500,
+    "hidden": false
+  },
+  {
+    "id": "five-for-me",
+    "title": "Five for Me",
+    "hint": "Complete a 5-minute meditation",
+    "xp": 55,
+    "metric": "duration",
+    "target": 5,
+    "hidden": false
+  },
+  {
+    "id": "a-little-longer",
+    "title": "A Little Longer",
+    "hint": "Complete a 10-minute meditation",
+    "xp": 77,
+    "metric": "duration",
+    "target": 10,
+    "hidden": false
+  },
+  {
+    "id": "fully-present",
+    "title": "Fully Present",
+    "hint": "Complete a 15-minute meditation",
+    "xp": 111,
+    "metric": "duration",
+    "target": 15,
+    "hidden": false
+  },
+  {
+    "id": "seeds-of-peace",
+    "title": "Seeds of Peace",
+    "hint": "Accumulate 60 meditation minutes",
+    "xp": 222,
+    "metric": "minutes",
+    "target": 60,
+    "hidden": false
+  },
+  {
+    "id": "peaceful-valley",
+    "title": "Peaceful Valley",
+    "hint": "Accumulate 250 meditation minutes",
+    "xp": 444,
+    "metric": "minutes",
+    "target": 250,
+    "hidden": false
+  },
+  {
+    "id": "timeless",
+    "title": "Timeless",
+    "hint": "Accumulate 500 meditation minutes",
+    "xp": 777,
+    "metric": "minutes",
+    "target": 500,
+    "hidden": false
+  },
+  {
+    "id": "a-world-within",
+    "title": "A World Within",
+    "hint": "Accumulate 1,000 meditation minutes",
+    "xp": 1111,
+    "metric": "minutes",
+    "target": 1000,
+    "hidden": false
+  },
+  {
+    "id": "eternal-calm",
+    "title": "Eternal Calm",
+    "hint": "Accumulate 10,000 meditation minutes",
+    "xp": 7777,
+    "metric": "minutes",
+    "target": 10000,
+    "hidden": false
+  },
+  {
+    "id": "three-days-of-peace",
+    "title": "Three Days of Peace",
+    "hint": "Achieve a 3-day streak",
+    "xp": 77,
+    "metric": "streak",
+    "target": 3,
+    "hidden": false
+  },
+  {
+    "id": "tend-the-flame",
+    "title": "Tend the Flame",
+    "hint": "Achieve a 14-day streak",
+    "xp": 77,
+    "metric": "streak",
+    "target": 14,
+    "hidden": false
+  },
+  {
+    "id": "eternal-flame",
+    "title": "Eternal Flame",
+    "hint": "Achieve a 30-day streak",
+    "xp": 77,
+    "metric": "streak",
+    "target": 30,
+    "hidden": false
+  },
+  {
+    "id": "unwavering",
+    "title": "Unwavering",
+    "hint": "Achieve a 60-day streak",
+    "xp": 111,
+    "metric": "streak",
+    "target": 60,
+    "hidden": false
+  },
+  {
+    "id": "a-hundred-sunrises",
+    "title": "A Hundred Sunrises",
+    "hint": "Achieve a 100-day streak",
+    "xp": 777,
+    "metric": "streak",
+    "target": 100,
+    "hidden": false
+  },
+  {
+    "id": "a-year-of-presence",
+    "title": "A Year of Presence",
+    "hint": "Practice on 365 different days",
+    "xp": 3333,
+    "metric": "days",
+    "target": 365,
+    "hidden": false
+  },
+  {
+    "id": "taking-root",
+    "title": "Taking Root",
+    "hint": "Practice on 10 different days",
+    "xp": 222,
+    "metric": "days",
+    "target": 10,
+    "hidden": false
+  },
+  {
+    "id": "evergreen",
+    "title": "Evergreen",
+    "hint": "Practice on 50 different days",
+    "xp": 555,
+    "metric": "days",
+    "target": 50,
+    "hidden": false
+  },
+  {
+    "id": "quiet-growth",
+    "title": "Quiet Growth",
+    "hint": "Practice on 100 different days",
+    "xp": 1111,
+    "metric": "days",
+    "target": 100,
+    "hidden": false
+  },
+  {
+    "id": "before-the-world-wakes",
+    "title": "Before the World Wakes",
+    "hint": "Meditate before 6 AM",
+    "xp": 77,
+    "metric": "early",
+    "target": 1,
+    "hidden": false
+  },
+  {
+    "id": "night-owl",
+    "title": "Night Owl",
+    "hint": "Meditate after 11 PM",
+    "xp": 77,
+    "metric": "late",
+    "target": 1,
+    "hidden": false
+  },
+  {
+    "id": "afternoon-escape",
+    "title": "Afternoon Escape",
+    "hint": "Meditate between 12 PM and 2 PM",
+    "xp": 77,
+    "metric": "afternoon",
+    "target": 1,
+    "hidden": false
+  },
+  {
+    "id": "chasing-sunsets",
+    "title": "Chasing Sunsets",
+    "hint": "Complete 10 meditations between 5 PM and 8 PM",
+    "xp": 222,
+    "metric": "sunset",
+    "target": 10,
+    "hidden": false
+  },
+  {
+    "id": "weekend-retreat",
+    "title": "Weekend Retreat",
+    "hint": "Meditate on both Saturday and Sunday",
+    "xp": 111,
+    "metric": "weekend",
+    "target": 1,
+    "hidden": false
+  },
+  {
+    "id": "a-balanced-day",
+    "title": "A Balanced Day",
+    "hint": "Meditate in the morning, afternoon, and evening on the same day",
+    "xp": 111,
+    "metric": "balance",
+    "target": 1,
+    "hidden": false
+  },
+  {
+    "id": "a-familiar-face",
+    "title": "A Familiar Face",
+    "hint": "Equip a companion for the first time",
+    "xp": 22,
+    "metric": "equip",
+    "target": 1,
+    "hidden": false
+  },
+  {
+    "id": "making-friends",
+    "title": "Making Friends",
+    "hint": "Unlock 3 companions",
+    "xp": 77,
+    "metric": "friends",
+    "target": 3,
+    "hidden": false
+  },
+  {
+    "id": "growing-family",
+    "title": "Growing Family",
+    "hint": "Unlock 5 companions",
+    "xp": 111,
+    "metric": "friends",
+    "target": 5,
+    "hidden": false
+  },
+  {
+    "id": "in-good-company",
+    "title": "In Good Company",
+    "hint": "Unlock 10 companions",
+    "xp": 777,
+    "metric": "friends",
+    "target": 10,
+    "hidden": false
+  },
+  {
+    "id": "a-change-of-scenery",
+    "title": "A Change of Scenery",
+    "hint": "Equip 5 different companions",
+    "xp": 77,
+    "metric": "styles",
+    "target": 5,
+    "hidden": false
+  },
+  {
+    "id": "a-little-brighter",
+    "title": "A Little Brighter",
+    "hint": "Reach level 5",
+    "xp": 55,
+    "metric": "level",
+    "target": 5,
+    "hidden": false
+  },
+  {
+    "id": "blossoming",
+    "title": "Blossoming",
+    "hint": "Reach level 10",
+    "xp": 111,
+    "metric": "level",
+    "target": 10,
+    "hidden": false
+  },
+  {
+    "id": "the-journey-within",
+    "title": "The Journey Within",
+    "hint": "Reach level 15",
+    "xp": 222,
+    "metric": "level",
+    "target": 15,
+    "hidden": false
+  },
+  {
+    "id": "finding-your-oasis",
+    "title": "Finding Your Oasis",
+    "hint": "Reach level 25",
+    "xp": 555,
+    "metric": "level",
+    "target": 25,
+    "hidden": false
+  },
+  {
+    "id": "rising-above",
+    "title": "Rising Above",
+    "hint": "Reach level 40",
+    "xp": 777,
+    "metric": "level",
+    "target": 40,
+    "hidden": false
+  },
+  {
+    "id": "among-the-stars",
+    "title": "Among the Stars",
+    "hint": "Reach level 60",
+    "xp": 777,
+    "metric": "level",
+    "target": 60,
+    "hidden": false
+  },
+  {
+    "id": "rebirth",
+    "title": "Rebirth",
+    "hint": "Reach level 90",
+    "xp": 7777,
+    "metric": "level",
+    "target": 90,
+    "hidden": false
+  },
+  {
+    "id": "lucky-moment",
+    "title": "Lucky Moment",
+    "hint": "Pass exactly 777 total XP",
+    "xp": 77,
+    "metric": "lucky",
+    "target": 1,
+    "hidden": true
+  },
+  {
+    "id": "perfect-timing",
+    "title": "Perfect Timing",
+    "hint": "Begin a meditation at 11:11 AM or PM",
+    "xp": 1111,
+    "metric": "perfect",
+    "target": 1,
+    "hidden": true
+  },
+  {
+    "id": "a-fresh-start",
+    "title": "A Fresh Start",
+    "hint": "Meditate on New Year's Day",
+    "xp": 777,
+    "metric": "newyear",
+    "target": 1,
+    "hidden": true
+  },
+  {
+    "id": "silent-night",
+    "title": "Silent Night",
+    "hint": "Meditate on Christmas Eve",
+    "xp": 777,
+    "metric": "christmas",
+    "target": 1,
+    "hidden": true
+  },
+  {
+    "id": "self-love",
+    "title": "Self Love",
+    "hint": "Meditate on Valentine's Day",
+    "xp": 777,
+    "metric": "valentine",
+    "target": 1,
+    "hidden": true
+  },
+  {
+    "id": "another-year-together",
+    "title": "Another Year Together",
+    "hint": "Meditate on your account anniversary",
+    "xp": 777,
+    "metric": "anniversary",
+    "target": 1,
+    "hidden": true
+  },
+  {
+    "id": "midnight-thoughts",
+    "title": "Midnight Thoughts",
+    "hint": "Begin a meditation between midnight and 1 AM",
+    "xp": 55,
+    "metric": "midnight",
+    "target": 1,
+    "hidden": true
+  },
+  {
+    "id": "the-explorer",
+    "title": "The Explorer",
+    "hint": "Complete every available meditation duration",
+    "xp": 777,
+    "metric": "explorer",
+    "target": 1,
+    "hidden": true
+  },
+  {
+    "id": "home-sweet-home",
+    "title": "Home Sweet Home",
+    "hint": "Equip Lily again after using 5 other companions",
+    "xp": 77,
+    "metric": "home",
+    "target": 1,
+    "hidden": true
+  },
+  {
+    "id": "hello-darkness",
+    "title": "Hello, Darkness",
+    "hint": "Enable dark mode for the first time",
+    "xp": 22,
+    "metric": "dark",
+    "target": 1,
+    "hidden": true
+  },
+  {
+    "id": "let-there-be-light",
+    "title": "Let There Be Light",
+    "hint": "Switch from dark mode to light mode",
+    "xp": 22,
+    "metric": "light",
+    "target": 1,
+    "hidden": true
+  },
+  {
+    "id": "reinvention",
+    "title": "Reinvention",
+    "hint": "Change your nickname 3 times",
+    "xp": 22,
+    "metric": "rename",
+    "target": 3,
+    "hidden": true
+  },
+  {
+    "id": "the-collector",
+    "title": "The Collector",
+    "hint": "Unlock 50 achievements",
+    "xp": 777,
+    "metric": "count",
+    "target": 50,
+    "hidden": true
+  },
+  {
+    "id": "a-story-worth-telling",
+    "title": "A Story Worth Telling",
+    "hint": "Unlock 75 achievements",
+    "xp": 7777,
+    "metric": "count",
+    "target": 75,
+    "hidden": true
+  }
+]

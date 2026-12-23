@@ -1,0 +1,111 @@
+import { expect, test } from 'vitest';
+import { createInitialState, hydrateLegacyState, startMeditation } from './moments';
+import { reconcile } from './achievements';
+import { accountReveals, advance, equip, finishPractice, baseline } from './rewards';
+import { banners, canUse, currentBanner } from './banners';
+import { earned } from './companions';
+import { getLevelThreshold } from './progression';
+
+function session() {
+  const s = createInitialState();
+  reconcile(s);
+  s.sessionStart = baseline(s);
+  const m = startMeditation(s, 'countdown', 1);
+  m.startedAt = new Date(Date.now() - 61000).toISOString();
+  return s;
+}
+test('25 independent banners, both partners needed in every duo', () => {
+  expect(new Set(banners.map((b) => b.id)).size).toBe(25);
+  const duos = banners.filter((b) => b.cast.length === 2);
+  expect(duos).toHaveLength(10);
+  for (const b of duos) {
+    expect(canUse(b, [b.cast[0]])).toBe(false);
+    expect(canUse(b, [b.cast[1]])).toBe(false);
+    expect(currentBanner(b.id, [...b.cast].reverse())).toBe(b);
+  }
+  expect(currentBanner('celestial', ['lily', 'sol']).id).toBe('lily');
+});
+test('a level and two reveals survive refresh, with no additional practice awards', () => {
+  const s = session();
+  s.xp = getLevelThreshold(2) - 1;
+  s.sessionStart = baseline(s);
+  const done = finishPractice(s, false);
+  expect(done.receipt?.stages.map((a) => (a.kind === 'friend' ? a.id : a.kind))).toEqual([
+    'complete',
+    'level',
+    'sol',
+    'sprout',
+    'badges',
+  ]);
+  let next = hydrateLegacyState(JSON.parse(JSON.stringify(done)));
+  expect(finishPractice(next, false)).toBe(next);
+  const before = next.xp;
+  while (next.receipt) {
+    const i = next.receipt.index;
+    next = advance(next, i);
+    expect(advance(next, i)).toBe(next);
+  }
+  expect(next.xp).toBe(before);
+  expect(next.activityRecords.length).toBe(1);
+  expect(next.totalMinutes).toBe(1);
+  expect(next.companion).toBeUndefined();
+  expect(finishPractice(next, false)).toBe(next);
+});
+test('the server may have recorded the active session before a refresh', () => {
+  const s = session();
+  const done = finishPractice(s, false);
+  const reloaded = {
+    ...done,
+    receipt: undefined,
+    activeSessionId: s.activeSessionId,
+    meditationSessions: s.meditationSessions,
+  };
+  const retry = finishPractice(reloaded, false);
+  expect(retry.xp).toBe(done.xp);
+  expect(retry.lifetimeStats).toEqual(done.lifetimeStats);
+  expect(retry.activityRecords).toHaveLength(1);
+});
+test('equip now preserves banner, includes first equip badge exactly once', () => {
+  const start = session();
+  start.bannerId = 'lily';
+  const done = finishPractice(start, false);
+  const reveal = advance(done, 0);
+  const equipped = advance(reveal, 1, true);
+  expect(equipped.companion).toBe('sol');
+  expect(equipped.bannerId).toBe('lily');
+  expect(equipped.receipt?.stages[2].kind).toBe('badges');
+  expect(equip(equipped, 'sol').xp).toBe(done.xp + 22);
+  expect(equip(equipped, 'piko')).toBe(equipped);
+});
+test('ordinary activity on cooldown skips irrelevant rewards', () => {
+  const s = session();
+  s.lifetimeStats.meditationSessions = 1;
+  reconcile(s);
+  s.sessionStart = baseline(s);
+  s.rewardCooldowns.meditationLastAwardedAt = new Date().toISOString();
+  const done = finishPractice(s, false);
+  expect(done.receipt?.stages).toEqual([{ kind: 'complete' }]);
+  expect(done.xp).toBe(s.xp);
+});
+test('first guest boot has only Lily, Peaceful Pond and zero XP', () => {
+  const s = createInitialState();
+  reconcile(s);
+  expect(earned(s)).toEqual(['lily']);
+  expect(banners.filter((b) => canUse(b, earned(s))).map((b) => b.name)).toEqual(['Peaceful Pond']);
+  expect([s.xp, s.level, s.totalMinutes, s.currentStreak]).toEqual([0, 1, 0, 0]);
+  expect(s.welcomed).toBeFalsy();
+  expect(s.receipt).toBeUndefined();
+});
+test('first gallery equip reveals the badge once and keeps the selected cover', () => {
+  const s = createInitialState();
+  s.userName = 'Sky';
+  reconcile(s);
+  s.bannerId = 'lily';
+  const next = accountReveals(s, equip(s, 'cloud'), true);
+  expect(next.receipt?.stages).toEqual([{ kind: 'badges', ids: ['a-familiar-face'], bonus: 22 }]);
+  const done = advance(hydrateLegacyState(JSON.parse(JSON.stringify(next))), 0);
+  expect(done.companion).toBe('cloud');
+  expect(done.bannerId).toBe('lily');
+  expect(done.xp).toBe(22);
+  expect(accountReveals(done, equip(done, 'lily'), true).receipt).toBeUndefined();
+});
