@@ -1,7 +1,9 @@
 import { GlowButton } from './GlowButton';
 import { Pop } from './RewardMotion';
 import React, { useState, useEffect } from 'react';
-import { View, Text } from 'react-native';
+import { palette } from './Atmosphere';
+import { scenery } from './scenery';
+import { View, Text, Image, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import A, { useAnimatedStyle, FadeInDown, ZoomIn, type SharedValue } from 'react-native-reanimated';
 import { Clock, Wind, Star, Sparkle, Check } from 'lucide-react-native';
@@ -74,8 +76,12 @@ type Props = {
 };
 export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep, width, onNext }: Props) {
   const stage = r.stages[r.index];
-  const subject = stage.kind === 'friend' ? stage.id : id;
-  const b = banner && stage.kind !== 'friend' ? banner : banners.find((b) => b.id === subject)!;
+  const { height } = useWindowDimensions();
+  const compact = stage.kind === 'collection' && (height < 720 || width < 360 || stage.duos.length > 0);
+  const previewHeight = Math.min((width - 68) / 3, height * (compact ? 0.14 : 0.19));
+  const reveal = stage.kind === 'friend' || stage.kind === 'collection';
+  const subject = reveal ? stage.id : id;
+  const b = banner && !reveal ? banner : banners.find((b) => b.id === subject)!;
   const phase = useCycle(still);
   const complete = stage.kind === 'complete',
     level = stage.kind === 'level';
@@ -132,7 +138,7 @@ export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep
   return (
     <A.View
       entering={still ? undefined : FadeInDown.duration(360)}
-      style={{ gap: 16, flexGrow: 1, justifyContent: 'space-evenly' }}
+      style={{ gap: compact ? 6 : 16, flexGrow: 1, justifyContent: 'space-evenly' }}
     >
       {!still && (
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, width: '100%', height: 500 }}>
@@ -141,12 +147,12 @@ export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep
           ))}
         </View>
       )}
-      {label('Moments', 26)}
+      {!compact && label('Moments', 26)}
       {stage.kind === 'friend' && label('New Companion Unlocked!', 30)}
       {level && label('Level up!', 39)}
       {stage.kind === 'badges' &&
-        label(stage.ids.length === 1 ? 'Achievement unlocked!' : 'Achievements unlocked!', 31)}
-      {stage.kind !== 'badges' && (
+        label(stage.ids.length === 1 ? 'Badge unlocked!' : 'Badges unlocked!', 31)}
+      {stage.kind !== 'badges' && stage.kind !== 'collection' && (
         <A.View
           entering={still ? undefined : ZoomIn.duration(470)}
           style={{ marginHorizontal: -20, overflow: 'hidden', alignItems: 'center', borderRadius: 36 }}
@@ -212,7 +218,7 @@ export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep
               {gain === 0 && label('Practice saved. XP is on cooldown.', 14, false)}
             </View>
           ) : (
-            label('Finish the countdown or count up for at least a minute to log a meditation.', 17, false)
+            label('Meditate for at least one active minute to log a session.', 17, false)
           )}
         </>
       )}
@@ -265,12 +271,36 @@ export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep
           </Pop>
           <View style={card}>
             {label(bios[stage.id], 18, false)}
-            {label(b.name + ' banner unlocked', 15)}
-            {stage.duos?.map((name) => (
-              <View key={name}>{label('New duo · ' + name, 15)}</View>
-            ))}
           </View>
           {button('Equip Now', true)}
+        </>
+      )}
+      {stage.kind === 'collection' && (
+        <>
+          {label('Banner unlocked!', compact ? 25 : 29)}
+          <View style={{ ...card, alignItems: 'center', gap: compact ? 5 : 12, padding: compact ? 9 : 14 }}>
+            <Image source={scenery[b.id]} resizeMode="cover" style={{ width: '100%', height: previewHeight, borderRadius: 16 }} />
+            {label(b.name, 23)}
+            <View style={{ ...row, justifyContent: 'center' }}>
+              {[palette(b).deep, palette(b).accent, palette(b).background].map((color, i) => (
+                <View key={i} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: color,
+                  borderColor: '#ffffffaa', borderWidth: 2 }} />
+              ))}
+            </View>
+            {label('Choose this theme in Companions', 15, false)}
+            {stage.duos.map((name) => (
+              <View key={name}>{label('New duo · ' + name, 16)}</View>
+            ))}
+          </View>
+          <Pop still={still} distance={45} delay={330}>
+            <View style={{ ...card, ...row, justifyContent: 'center' }}>
+              <Badge id={'companion-' + stage.id} size={compact ? 52 : 78} />
+              <View style={{ flexShrink: 1 }}>
+                {label(companions[stage.id].name + ' badge', compact ? 18 : 21)}
+                {label('Added to your Badge Book', compact ? 13 : 15, false)}
+              </View>
+            </View>
+          </Pop>
         </>
       )}
       {stage.kind === 'badges' && (

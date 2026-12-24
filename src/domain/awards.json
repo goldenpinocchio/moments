@@ -6,7 +6,8 @@
     "xp": 55,
     "metric": "sessions",
     "target": 3,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "lucky-seven",
@@ -15,7 +16,8 @@
     "xp": 77,
     "metric": "sessions",
     "target": 7,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "growing-slowly",
@@ -24,7 +26,8 @@
     "xp": 111,
     "metric": "sessions",
     "target": 10,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "flourishing",
@@ -33,7 +36,8 @@
     "xp": 333,
     "metric": "sessions",
     "target": 75,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "slow-and-steady",
@@ -42,7 +46,8 @@
     "xp": 555,
     "metric": "sessions",
     "target": 150,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "the-sanctuary",
@@ -51,7 +56,8 @@
     "xp": 777,
     "metric": "sessions",
     "target": 250,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "beyond-the-ordinary",
@@ -60,7 +66,8 @@
     "xp": 1111,
     "metric": "sessions",
     "target": 500,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "one-thousand-moments",
@@ -69,7 +76,8 @@
     "xp": 7777,
     "metric": "sessions",
     "target": 1000,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "just-breathe",
@@ -78,7 +86,8 @@
     "xp": 77,
     "metric": "breaths",
     "target": 25,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "winds-of-change",
@@ -87,7 +96,8 @@
     "xp": 111,
     "metric": "breaths",
     "target": 50,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "breath-of-life",
@@ -96,7 +106,8 @@
     "xp": 777,
     "metric": "breaths",
     "target": 100,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "ocean-breathing",
@@ -105,7 +116,8 @@
     "xp": 777,
     "metric": "breaths",
     "target": 200,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "light-as-air",
@@ -114,7 +126,8 @@
     "xp": 777,
     "metric": "breaths",
     "target": 300,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "endless-breeze",
@@ -123,7 +136,8 @@
     "xp": 777,
     "metric": "breaths",
     "target": 500,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "five-for-me",
@@ -132,7 +146,8 @@
     "xp": 55,
     "metric": "duration",
     "target": 5,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "a-little-longer",
@@ -141,7 +156,8 @@
     "xp": 77,
     "metric": "duration",
     "target": 10,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "fully-present",
@@ -150,7 +166,8 @@
     "xp": 111,
     "metric": "duration",
     "target": 15,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "seeds-of-peace",
@@ -159,7 +176,8 @@
     "xp": 222,
     "metric": "minutes",
     "target": 60,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "peaceful-valley",
@@ -168,7 +186,8 @@
     "xp": 444,
     "metric": "minutes",
     "target": 250,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "timeless",
@@ -177,7 +196,8 @@
     "xp": 777,
     "metric": "minutes",
     "target": 500,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "a-world-within",
@@ -186,7 +206,8 @@
     "xp": 1111,
     "metric": "minutes",
     "target": 1000,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "eternal-calm",
@@ -195,7 +216,8 @@
     "xp": 7777,
     "metric": "minutes",
     "target": 10000,
-    "hidden": false
+    "hidden": false,
+    "section": "practice"
   },
   {
     "id": "three-days-of-peace",
@@ -204,7 +226,8 @@
     "xp": 77,
     "metric": "streak",
     "target": 3,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "tend-the-flame",
@@ -213,7 +236,8 @@
     "xp": 77,
     "metric": "streak",
     "target": 14,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "eternal-flame",
@@ -222,7 +246,8 @@
     "xp": 77,
     "metric": "streak",
     "target": 30,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "unwavering",
@@ -231,7 +256,8 @@
     "xp": 111,
     "metric": "streak",
     "target": 60,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "a-hundred-sunrises",
@@ -240,7 +266,8 @@
     "xp": 777,
     "metric": "streak",
     "target": 100,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "a-year-of-presence",
@@ -249,7 +276,8 @@
     "xp": 3333,
     "metric": "days",
     "target": 365,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "taking-root",
@@ -258,7 +286,8 @@
     "xp": 222,
     "metric": "days",
     "target": 10,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "evergreen",
@@ -267,7 +296,8 @@
     "xp": 555,
     "metric": "days",
     "target": 50,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "quiet-growth",
@@ -276,7 +306,8 @@
     "xp": 1111,
     "metric": "days",
     "target": 100,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "before-the-world-wakes",
@@ -285,7 +316,8 @@
     "xp": 77,
     "metric": "early",
     "target": 1,
-    "hidden": false
+    "hidden": false,
+    "section": "timing"
   },
   {
     "id": "night-owl",
@@ -294,7 +326,8 @@
     "xp": 77,
     "metric": "late",
     "target": 1,
-    "hidden": false
+    "hidden": false,
+    "section": "timing"
   },
   {
     "id": "afternoon-escape",
@@ -303,7 +336,8 @@
     "xp": 77,
     "metric": "afternoon",
     "target": 1,
-    "hidden": false
+    "hidden": false,
+    "section": "timing"
   },
   {
     "id": "chasing-sunsets",
@@ -312,7 +346,8 @@
     "xp": 222,
     "metric": "sunset",
     "target": 10,
-    "hidden": false
+    "hidden": false,
+    "section": "timing"
   },
   {
     "id": "weekend-retreat",
@@ -321,7 +356,8 @@
     "xp": 111,
     "metric": "weekend",
     "target": 1,
-    "hidden": false
+    "hidden": false,
+    "section": "timing"
   },
   {
     "id": "a-balanced-day",
@@ -330,7 +366,8 @@
     "xp": 111,
     "metric": "balance",
     "target": 1,
-    "hidden": false
+    "hidden": false,
+    "section": "timing"
   },
   {
     "id": "a-familiar-face",
@@ -339,7 +376,8 @@
     "xp": 22,
     "metric": "equip",
     "target": 1,
-    "hidden": false
+    "hidden": false,
+    "section": "milestones"
   },
   {
     "id": "making-friends",
@@ -348,7 +386,8 @@
     "xp": 77,
     "metric": "friends",
     "target": 3,
-    "hidden": false
+    "hidden": false,
+    "section": "milestones"
   },
   {
     "id": "growing-family",
@@ -357,7 +396,8 @@
     "xp": 111,
     "metric": "friends",
     "target": 5,
-    "hidden": false
+    "hidden": false,
+    "section": "milestones"
   },
   {
     "id": "in-good-company",
@@ -366,7 +406,18 @@
     "xp": 777,
     "metric": "friends",
     "target": 10,
-    "hidden": false
+    "hidden": false,
+    "section": "milestones"
+  },
+  {
+    "id": "complete-companion-collection",
+    "title": "Complete Companion Collection",
+    "hint": "Unlock all 15 companions",
+    "xp": 777,
+    "metric": "friends",
+    "target": 15,
+    "hidden": false,
+    "section": "milestones"
   },
   {
     "id": "a-change-of-scenery",
@@ -375,7 +426,8 @@
     "xp": 77,
     "metric": "styles",
     "target": 5,
-    "hidden": false
+    "hidden": false,
+    "section": "milestones"
   },
   {
     "id": "a-little-brighter",
@@ -384,7 +436,8 @@
     "xp": 55,
     "metric": "level",
     "target": 5,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "blossoming",
@@ -393,7 +446,8 @@
     "xp": 111,
     "metric": "level",
     "target": 10,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "the-journey-within",
@@ -402,7 +456,8 @@
     "xp": 222,
     "metric": "level",
     "target": 15,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "finding-your-oasis",
@@ -411,7 +466,8 @@
     "xp": 555,
     "metric": "level",
     "target": 25,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "rising-above",
@@ -420,7 +476,8 @@
     "xp": 777,
     "metric": "level",
     "target": 40,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "among-the-stars",
@@ -429,7 +486,8 @@
     "xp": 777,
     "metric": "level",
     "target": 60,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "rebirth",
@@ -438,7 +496,8 @@
     "xp": 7777,
     "metric": "level",
     "target": 90,
-    "hidden": false
+    "hidden": false,
+    "section": "growth"
   },
   {
     "id": "lucky-moment",
@@ -447,7 +506,8 @@
     "xp": 77,
     "metric": "lucky",
     "target": 1,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "perfect-timing",
@@ -456,7 +516,8 @@
     "xp": 1111,
     "metric": "perfect",
     "target": 1,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "a-fresh-start",
@@ -465,7 +526,8 @@
     "xp": 777,
     "metric": "newyear",
     "target": 1,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "silent-night",
@@ -474,7 +536,8 @@
     "xp": 777,
     "metric": "christmas",
     "target": 1,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "self-love",
@@ -483,7 +546,8 @@
     "xp": 777,
     "metric": "valentine",
     "target": 1,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "another-year-together",
@@ -492,7 +556,8 @@
     "xp": 777,
     "metric": "anniversary",
     "target": 1,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "midnight-thoughts",
@@ -501,7 +566,8 @@
     "xp": 55,
     "metric": "midnight",
     "target": 1,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "the-explorer",
@@ -510,7 +576,8 @@
     "xp": 777,
     "metric": "explorer",
     "target": 1,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "home-sweet-home",
@@ -519,7 +586,8 @@
     "xp": 77,
     "metric": "home",
     "target": 1,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "hello-darkness",
@@ -528,7 +596,8 @@
     "xp": 22,
     "metric": "dark",
     "target": 1,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "let-there-be-light",
@@ -537,7 +606,8 @@
     "xp": 22,
     "metric": "light",
     "target": 1,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "reinvention",
@@ -546,24 +616,27 @@
     "xp": 22,
     "metric": "rename",
     "target": 3,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "the-collector",
     "title": "The Collector",
-    "hint": "Unlock 50 achievements",
+    "hint": "Unlock 50 badges",
     "xp": 777,
     "metric": "count",
     "target": 50,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   },
   {
     "id": "a-story-worth-telling",
     "title": "A Story Worth Telling",
-    "hint": "Unlock 75 achievements",
+    "hint": "Unlock 75 badges",
     "xp": 7777,
     "metric": "count",
     "target": 75,
-    "hidden": true
+    "hidden": true,
+    "section": "wonders"
   }
 ]

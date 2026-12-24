@@ -9,6 +9,7 @@ export type Stage =
   | { kind: 'complete' }
   | { kind: 'level'; before: number; after: number; xp: number }
   | { kind: 'friend'; id: CompanionId; duos?: string[] }
+  | { kind: 'collection'; id: CompanionId; duos: string[] }
   | { kind: 'badges'; ids: string[]; bonus: number };
 export type Receipt = {
   source: string;
@@ -41,7 +42,7 @@ function additions(old: ReturnType<typeof baseline>, next: MomentsState): Stage[
       const duos = banners
         .filter((b) => b.cast.length === 2 && b.cast.includes(id) && canUse(b, owned))
         .map((b) => b.name);
-      stages.push({ kind: 'friend', id, duos });
+      stages.push({ kind: 'friend', id }, { kind: 'collection', id, duos });
     }
   const badges = fresh.filter((b) => b.xp > 0);
   if (badges.length)

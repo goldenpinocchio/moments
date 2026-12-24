@@ -3,21 +3,22 @@ import type { MomentsState } from './types';
 import { getLevelProgress } from './progression';
 
 export const rules = {
-  lily: ['A New Beginning', 'Start as a guest or create an account', 'default', 1],
-  cloud: ['Hello, World', 'Update your nickname', 'nickname', 1],
-  sol: ['A Moment for You', 'Complete 1 meditation session', 'sessions', 1],
-  ripple: ['Small Ripples', 'Take 5 guided breaths', 'breaths', 5],
-  sprout: ['Room to Grow', 'Reach level 2', 'level', 2],
-  pebble: ['Finding Balance', 'Complete 5 meditation sessions', 'sessions', 5],
-  mochi: ['Little Steps', 'Reach level 3', 'level', 3],
-  luna: ['Goodnight, Moon', 'Complete 5 evening meditations (8 PM to midnight)', 'evenings', 5],
-  fern: ['Growing Roots', 'Reach level 8', 'level', 8],
-  ember: ['Keep the Spark', 'Meditate 7 days in a row', 'streak', 7],
-  bloom: ['In Full Bloom', 'Meditate for 120 minutes in total', 'minutes', 120],
-  dew: ['At Your Own Pace', 'Reach level 20', 'level', 20],
-  wisp: ['Spread the Calm', 'Refer a friend or complete 50 meditations', 'referral', 1],
-  taro: ['Peace of Mind', 'Reach level 35', 'level', 35],
-  piko: ['The Summit', 'Reach level 50', 'level', 50],
+  lily: ['Lily', 'Start as a guest or create an account', 'default', 1],
+  cloud: ['Cloud', 'Update your nickname', 'nickname', 1],
+  sol: ['Sol', 'Complete 1 meditation session', 'sessions', 1],
+  ripple: ['Ripple', 'Take 5 guided breaths', 'breaths', 5],
+  sprout: ['Sprout', 'Reach level 2', 'level', 2],
+  pebble: ['Pebble', 'Complete 5 meditation sessions', 'sessions', 5],
+  mochi: ['Mochi', 'Reach level 3', 'level', 3],
+  luna: ['Luna', 'Complete 5 evening meditations (8 PM to midnight)', 'evenings', 5],
+  fern: ['Fern', 'Reach level 8', 'level', 8],
+  ember: ['Ember', 'Meditate 7 days in a row', 'streak', 7],
+  bloom: ['Bloom', 'Meditate for 120 minutes in total', 'minutes', 120],
+  dew: ['Dew', 'Reach level 20', 'level', 20],
+  wisp: ['Wisp', 'Refer a friend or complete 50 meditations', 'referral', 1],
+  taro: ['Taro', 'Reach level 35', 'level', 35],
+  piko: ['Piko', 'Reach level 50', 'level', 50],
+  hi5fan: ["Hi5Fan","Discover Hi5Fan with a special code in Settings.","code",1],
 } as const satisfies Record<CompanionId, readonly [string, string, string, number]>;
 
 export function earned(state: MomentsState) {
@@ -28,6 +29,7 @@ export function earned(state: MomentsState) {
   });
   const metrics = {
     default: 1,
+    code: 0, // Only a saved companion grant unlocks these.
     nickname: Number(!!state.nicknameUpdated || (!!state.userName.trim() && state.userName !== 'Guest')),
     sessions: state.lifetimeStats.meditationSessions,
     breaths: state.lifetimeStats.checkIns,

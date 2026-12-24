@@ -4,7 +4,6 @@ import {
   getCheckInRewardXp,
   getLevelProgress,
   getMeditationRewardMoments,
-  getMeditationRewardXpForMinutes,
   getMeditationRewardXpForValidatedDuration,
   getNextRewardAvailability,
   getNextStreakFreezeUnlockLevel,
@@ -98,14 +97,15 @@ function awardProgressionXp(state: MomentsState, amount: number, type: 'check_in
   syncDerivedState(state);
 }
 
-function estimateValidatedMeditationMinutes(session: MeditationSession, completedAtIso?: string) {
-  if (session.mode === 'countdown') {
-    return session.durationMinutes ?? 0;
-  }
-
-  if (!completedAtIso) return 0;
-  const elapsedMs = Math.max(0, Date.parse(completedAtIso) - Date.parse(session.startedAt) - session.accumulatedPauseMs);
-  return Math.floor(elapsedMs / 60_000);
+// Manual End credits the same whole active minutes as count-up. Cap late timer callbacks.
+function meditationCredit(session: MeditationSession) {
+  const elapsed = getMeditationElapsedMs(session, Date.parse(session.completedAt!));
+  const target = session.mode === 'countdown' ? session.durationMinutes : undefined;
+  const finished = target !== undefined && elapsed >= target * 60_000;
+  return {
+    minutes: finished ? target : Math.floor(elapsed / 60_000),
+    xp: finished ? xpForMeditation(target, true) : getMeditationRewardXpForValidatedDuration(elapsed),
+  };
 }
 
 function buildRewardDecision(state: MomentsState, category: RewardCategory, completedAt: string) {
@@ -271,15 +271,9 @@ export function finishMeditation(state: MomentsState, sessionId: string) {
   session.state = 'completed';
   state.activeSessionId = undefined;
 
-  const elapsedMs = getMeditationElapsedMs(session);
-  const plannedMs = session.mode === 'countdown' && session.durationMinutes ? session.durationMinutes * 60_000 : 0;
-  const completedValidSession = session.mode === 'countup' ? elapsedMs >= 60_000 : elapsedMs >= plannedMs;
+  const { minutes, xp: durationXp } = meditationCredit(session);
+  if (!Number.isFinite(minutes) || minutes < 1) return session;
 
-  if (!completedValidSession) {
-    return session;
-  }
-
-  const minutes = estimateValidatedMeditationMinutes(session, session.completedAt);
   const day = ensureDayActivity(state, session.dateKey);
   day.meditationCount += 1;
   day.meditationMinutes += minutes;
@@ -289,11 +283,7 @@ export function finishMeditation(state: MomentsState, sessionId: string) {
   updateStreak(state, session.dateKey);
 
   const rewardDecision = buildRewardDecision(state, 'meditation', session.completedAt);
-  const xp = rewardDecision.rewardEligible
-    ? (session.mode === 'countdown' && session.durationMinutes
-        ? xpForMeditation(session.durationMinutes, true)
-        : getMeditationRewardXpForValidatedDuration(elapsedMs))
-    : 0;
+  const xp = rewardDecision.rewardEligible ? durationXp : 0;
   const moments = rewardDecision.rewardEligible ? getMeditationRewardMoments() : 0;
 
   const record: ProgressionActivityRecord = {
@@ -385,9 +375,8 @@ function deriveActivityRecords(raw: Partial<MomentsState>) {
 
   for (const session of raw.meditationSessions ?? []) {
     if (!session.completedAt) continue;
-    const elapsed = getMeditationElapsedMs(session, Date.parse(session.completedAt));
-    if (elapsed < 60000 * (session.mode === 'countdown' ? session.durationMinutes || 1 : 1)) continue;
-    const minutes = session.mode === 'countdown' && session.durationMinutes ? session.durationMinutes : Math.floor(getMeditationElapsedMs(session, Date.parse(session.completedAt)) / 60_000);
+    const { minutes, xp } = meditationCredit(session);
+    if (!Number.isFinite(minutes) || minutes < 1) continue;
     records.push({
       id: session.id,
       activityType: 'meditation',
@@ -395,11 +384,7 @@ function deriveActivityRecords(raw: Partial<MomentsState>) {
       sourceId: session.id,
       completedAt: session.completedAt,
       validatedDurationMinutes: minutes,
-      xpAwarded: session.rewarded
-        ? (session.mode === 'countdown' && session.durationMinutes
-            ? xpForMeditation(session.durationMinutes, true)
-            : getMeditationRewardXpForMinutes(minutes))
-        : 0,
+      xpAwarded: session.rewarded ? xp : 0,
       momentsAwarded: session.rewarded ? getMeditationRewardMoments() : 0,
       rewardEligible: Boolean(session.rewarded),
       cooldownUntil: undefined,

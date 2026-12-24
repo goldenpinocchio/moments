@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import {
   createInitialState,
   finishMeditation,
+  pauseMeditation,
   getCompletionSummary,
   getCountdownRemainingMs,
   getMeditationElapsedMs,
@@ -193,10 +194,41 @@ describe('reward flow', () => {
     expect(state.activityRecords[0].momentsAwarded).toBe(7);
   });
 
-  test('abandoned countdown meditations do not count as completed sessions', () => {
+  test('ending while paused credits active whole minutes just once', () => {
+    const state = stateWithUtcTimezone();
+    const session = startMeditation(state, 'countdown', 5, 'partial');
+    session.startedAt = new Date(Date.now() - 510_000).toISOString();
+    session.accumulatedPauseMs = 60_000;
+    pauseMeditation(state, session.id);
+    session.pausedAt = new Date(Date.now() - 300_000).toISOString();
+    finishMeditation(state, session.id);
+    finishMeditation(state, session.id);
+    expect(state.currentStreak).toBe(1);
+    expect(state.totalMinutes).toBe(2);
+    expect(state.dayActivities[0].meditationMinutes).toBe(2);
+    expect(state.lifetimeStats.meditationMinutes).toBe(2);
+    expect(state.lifetimeStats.meditationSessions).toBe(1);
+    expect(state.xp).toBe(144);
+    expect(state.activityRecords).toHaveLength(1);
+    expect(state.activityRecords[0].validatedDurationMinutes).toBe(2);
+    expect(hydrateLegacyState({...state, activityRecords: []}).activityRecords[0].xpAwarded).toBe(144);
+  });
+
+  test('early end on cooldown still logs time and streak', () => {
+    const state = stateWithUtcTimezone();
+    state.rewardCooldowns.meditationLastAwardedAt = new Date().toISOString();
+    const session = startMeditation(state, 'countdown', 5);
+    session.startedAt = new Date(Date.now() - 75_000).toISOString();
+    finishMeditation(state, session.id);
+    expect(state.xp).toBe(0);
+    expect(state.currentStreak).toBe(1);
+    expect(state.totalMinutes).toBe(1);
+  });
+
+  test('ending before one active minute does not log a session', () => {
     const state = stateWithUtcTimezone();
     const session = startMeditation(state, 'countdown', 15, 'med-abort');
-    session.startedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+    session.startedAt = new Date(Date.now() - 50_000).toISOString();
 
     const finished = finishMeditation(state, session.id);
 

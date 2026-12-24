@@ -7,12 +7,13 @@ import type { MomentsState } from './types';
 import { MOMENTS_CONFIG } from './config';
 
 export const catalog = [
-  ...Object.entries(rules).map(([id, [title, hint]]) => ({
+  ...Object.entries(rules).map(([id, [title, hint, metric]]) => ({
     id: 'companion-' + id,
     title,
     hint,
     xp: 0,
-    hidden: false,
+    hidden: metric === 'code',
+    section: metric === 'code' ? 'wonders' : 'companions',
   })),
   ...awards,
 ];
@@ -94,12 +95,15 @@ export function reconcile(s: MomentsState) {
     const companions = unlock(s);
     fresh.push(...companions);
     companions.forEach((id) => seen.add('companion-' + id));
-    m.friends = earned(s).length;
+    const friends = earned(s);
+    m.friends = friends.length;
+    const regularFriends = friends.filter(id => String(rules[id][2]) !== 'code').length;
     for (const a of awards) {
       if (seen.has(a.id)) continue;
       m.level = getLevelFromXp(s.xp);
       m.count = [...seen].filter((k) => valid.has(k)).length;
       if (s.xp === 777) m.lucky = 1;
+      if (a.id === 'complete-companion-collection' && regularFriends < a.target) continue;
       const ok = a.metric === 'duration' ? m['duration' + a.target] === 1 : m[a.metric] >= a.target;
       if (!ok) continue;
       seen.add(a.id);

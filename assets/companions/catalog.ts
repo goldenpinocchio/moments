@@ -1,6 +1,6 @@
 import type { ImageSourcePropType } from 'react-native';
 
-export const companionIds = ['lily', 'cloud', 'sol', 'pebble', 'sprout', 'luna', 'ripple', 'fern', 'mochi', 'ember', 'bloom', 'dew', 'wisp', 'taro', 'piko'] as const;
+export const companionIds = ['lily', 'cloud', 'sol', 'pebble', 'sprout', 'luna', 'ripple', 'fern', 'mochi', 'ember', 'bloom', 'dew', 'wisp', 'taro', 'piko', 'hi5fan'] as const;
 export type CompanionId = typeof companionIds[number];
 export type Expression = 'happy' | 'meditating' | 'sleeping' | 'celebrating' | 'comforting' | 'surprised';
 export type Motion = 'none' | 'idle' | 'breathe' | 'sleep' | 'celebrate' | 'greet' | 'float' | 'comfort';
@@ -170,6 +170,17 @@ export const companions: Record<CompanionId, Companion> = {
       celebrating: require('./assets/piko/celebrating.png'),
       comforting: require('./assets/piko/comforting.png'),
       surprised: require('./assets/piko/surprised.png'),
+    },
+  },
+  hi5fan: {
+    name: "Hi5Fan", accent: "#e64e39", background: "#fff1cf",
+    expressions: {
+      happy: require('./assets/hi5fan/happy.png'),
+      meditating: require('./assets/hi5fan/meditating.png'),
+      sleeping: require('./assets/hi5fan/sleeping.png'),
+      celebrating: require('./assets/hi5fan/celebrating.png'),
+      comforting: require('./assets/hi5fan/comforting.png'),
+      surprised: require('./assets/hi5fan/surprised.png'),
     },
   },
 };

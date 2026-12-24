@@ -16,6 +16,7 @@ export const banners: Banner[] = [
   { id: 'wisp', name: 'Wherever the Wind Goes', cast: ['wisp'] },
   { id: 'taro', name: 'Rainy Afternoon', cast: ['taro'] },
   { id: 'piko', name: 'Mountain Serenity', cast: ['piko'] },
+  { id: "hi5fan", name: "Stay Hi", cast: ["hi5fan"] },
   { id: 'celestial', name: 'Celestial Harmony', cast: ['sol', 'luna'] },
   { id: 'elemental', name: 'Elemental Balance', cast: ['ripple', 'ember'] },
   { id: 'garden', name: 'Little Garden', cast: ['sprout', 'bloom'] },
@@ -28,6 +29,7 @@ export const banners: Banner[] = [
   { id: 'golden', name: 'Golden Hour', cast: ['sol', 'bloom'] },
 ];
 export const bios = {
+  hi5fan: "A sunrise regular who greets every little win with a high five.",
   lily: 'A patient listener who saves you a spot by the water.',
   cloud: 'A gentle daydreamer who helps busy thoughts drift by.',
   sol: 'An early riser who always finds a little sunshine.',

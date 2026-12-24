@@ -58,3 +58,7 @@ scripts/banner-landscapes.cjs
 assets/unlock.wav
 assets/chimes/*.wav
 
+
+# Supabase CLI local metadata
+/supabase/.temp/
+/supabase/.branches/

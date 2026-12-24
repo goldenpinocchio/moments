@@ -2,6 +2,7 @@ export const scenery: Record<string, number> = {
   lily: require('../../assets/banners/lily.webp'),
   cloud: require('../../assets/banners/cloud.webp'),
   sol: require('../../assets/banners/sol.webp'),
+  hi5fan: require('../../assets/banners/hi5fan.webp'),
   pebble: require('../../assets/banners/pebble.webp'),
   sprout: require('../../assets/banners/sprout.webp'),
   luna: require('../../assets/banners/luna.webp'),

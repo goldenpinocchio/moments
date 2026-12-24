@@ -24,8 +24,8 @@ function session() {
   m.startedAt = new Date(Date.now() - 61000).toISOString();
   return s;
 }
-test('25 independent banners, both partners needed in every duo', () => {
-  expect(new Set(banners.map((b) => b.id)).size).toBe(25);
+test('26 independent banners, both partners needed in every duo', () => {
+  expect(new Set(banners.map((b) => b.id)).size).toBe(26);
   const duos = banners.filter((b) => b.cast.length === 2);
   expect(duos).toHaveLength(10);
   for (const b of duos) {
@@ -44,7 +44,9 @@ test('a level and two reveals survive refresh, with no additional practice award
     'complete',
     'level',
     'sol',
+    'collection',
     'sprout',
+    'collection',
     'badges',
   ]);
   let next = hydrateLegacyState(JSON.parse(JSON.stringify(done)));
@@ -83,7 +85,9 @@ test('equip now preserves banner, includes first equip badge exactly once', () =
   const equipped = advance(reveal, 1, true);
   expect(equipped.companion).toBe('sol');
   expect(equipped.bannerId).toBe('lily');
-  expect(equipped.receipt?.stages[2].kind).toBe('badges');
+  expect(equipped.receipt?.stages[2]).toMatchObject({kind: 'collection', id: 'sol'});
+  expect(equipped.receipt?.stages[3].kind).toBe('badges');
+  expect(advance(equipped, 2).xp).toBe(equipped.xp);
   expect(equip(equipped, 'sol').xp).toBe(done.xp + 22);
   expect(equip(equipped, 'piko')).toBe(equipped);
 });

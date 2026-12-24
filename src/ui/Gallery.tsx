@@ -1,3 +1,4 @@
+import { reserved } from '../domain/codes';
 import { GlowButton } from './GlowButton';
 import { palette } from './Atmosphere';
 import React, { useState } from 'react';
@@ -71,6 +72,8 @@ export function Gallery({
 
   const groups = gallery ? ['Your Banners', 'Locked Banners'] : ['Your Companions', 'Locked Companions'];
   const list = gallery ? banners : banners.filter((b) => b.cast.length === 1);
+  const secrets = list.filter(b => !canUse(b, owned) && b.cast.some(id => String(rules[id][2]) === 'code' && !owned.includes(id)));
+  const slots = reserved.length + secrets.length;
   function tile(b: Banner) {
     const ready = canUse(b, owned),
       chosen = b.id === (gallery ? equipped.id : selected),
@@ -195,17 +198,26 @@ export function Gallery({
         ))}
       </View>
       {groups.map((g, index) => {
-        const items = list.filter((b) => canUse(b, owned) === (index === 0));
+        const items = list.filter((b) => !secrets.includes(b) && canUse(b, owned) === (index === 0));
         return (
           <View key={g} style={{ gap: 9 }}>
             <View style={row}>
               {label(g, 19)}
-              {index === 0 && label(items.length + '/' + list.length + ' unlocked', 13)}
+              {index === 0 && label(items.length + '/' + (list.length + reserved.length) + ' unlocked', 13)}
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {items.map((b) => tile(b))}
+              {index === 1 && Array.from({ length: slots }, (_, i) => (
+                <View key={'secret-' + i} accessible accessibilityLabel={gallery ? 'Mystery Banner' : 'Mystery Companion'}
+                  style={{ width: Math.floor((width - 10) / 2), minHeight: 130, borderRadius: 20,
+                    backgroundColor: card, opacity: 0.65, borderWidth: 2, borderStyle: 'dashed',
+                    borderColor: ink + '66', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                  <LockKeyhole size={25} color={ink} />
+                  {label(gallery ? 'Mystery Banner' : 'Mystery Companion', 17)}
+                </View>
+              ))}
             </View>
-            {!items.length && label(gallery ? 'All banners unlocked!' : 'You’ve met everyone!', 15)}
+            {!items.length && !slots && label(gallery ? 'All banners unlocked!' : 'You’ve met everyone!', 15)}
           </View>
         );
       })}

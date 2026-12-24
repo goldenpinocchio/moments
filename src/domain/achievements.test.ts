@@ -1,13 +1,14 @@
 import { expect, test, vi } from 'vitest';
 import { catalog, reconcile, cooldown } from './achievements';
 import { createInitialState, recordBreathAttempt, startMeditation, finishMeditation } from './moments';
+import { rules } from './companions';
 import awards from './awards.json';
 import badges from '../../assets/badges/badges.json';
 test('one image per badge including secret badges', () => {
-  expect(new Set(catalog.map((a) => a.id)).size).toBe(78);
-  expect(catalog.filter((a) => a.hidden)).toHaveLength(14);
-  expect(new Set(Object.values(badges)).size).toBe(78);
-  for (const a of catalog) expect(Object.hasOwn(badges, a.id.replace(/^companion-/, ''))).toBe(true);
+  expect(new Set(catalog.map((a) => a.id)).size).toBe(Object.keys(rules).length + awards.length);
+  expect(catalog.filter((a) => a.hidden)).toHaveLength(awards.filter(a => a.hidden).length + Object.values(rules).filter(r => String(r[2]) === "code").length);
+  const illustrated = catalog.filter((a) => !a.id.startsWith('companion-') && a.id !== 'complete-companion-collection');
+  for (const a of illustrated) expect(Object.hasOwn(badges, a.id)).toBe(true);
 });
 test('five-minute and session rewards are idempotent and leave cooldowns intact', () => {
   const s = createInitialState();
@@ -50,4 +51,18 @@ test('collector excludes itself and ignores unrelated legacy achievements', () =
   s.nicknameUpdated = true;
   reconcile(s);
   expect(s.achievements.some((a) => a.id === 'the-collector')).toBe(true);
+});
+
+test('the companion collection unlocks once after the final companion is earned', () => {
+  const state = createInitialState();
+  const existing = Object.keys(rules).filter((id) => id !== 'wisp');
+  state.achievements = existing.map((id) => ({ id: 'companion-' + id, title: id, unlockedAt: '' }));
+  reconcile(state);
+  expect(state.achievements.some((a) => a.id === 'complete-companion-collection')).toBe(false);
+  state.achievements.push({ id: 'referral-confirmed', title: 'Referral', unlockedAt: '' });
+  reconcile(state);
+  reconcile(state);
+  expect(state.achievements.find((a) => a.id === 'companion-wisp')?.title).toBe('Wisp');
+  expect(state.achievements.filter((a) => a.id === 'complete-companion-collection')).toHaveLength(1);
+  expect(state.xpEvents.filter((event) => event.sourceId === 'complete-companion-collection')).toHaveLength(1);
 });

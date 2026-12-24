@@ -1,3 +1,4 @@
+import { StayHi } from './StayHi';
 import Svg, { Ellipse } from 'react-native-svg';
 import React, { memo, useEffect } from 'react';
 import { Image, View } from 'react-native';
@@ -34,6 +35,7 @@ const gestures: Record<CompanionId, [number, number, number]> = {
   lily: [0.085, 4, 2],
   cloud: [0.048, 6, 1],
   sol: [0.067, 12, 2],
+  hi5fan: [0.067, 12, 2],
   pebble: [0.025, 4, 1],
   sprout: [0.053, 9, 2],
   luna: [0.035, 7, 1],
@@ -74,7 +76,7 @@ function Character({
     const a = phase.value * Math.PI * 2,
       wave = Math.sin(a),
       float = ['cloud', 'wisp', 'luna', 'ripple'].includes(id);
-    const jump = celebrate || id === 'lily' || id === 'mochi';
+    const jump = celebrate || id === 'lily' || id === 'mochi' || id === 'hi5fan';
     const pulse = Math.max(0, Math.sin(a * beats)) ** 6;
     const dy = jump ? -pulse * lift * (celebrate ? 1 : 0.52) : float ? 0.042 * wave : 0;
     const stretch = id === 'taro' ? Math.max(0, wave) ** 6 : 0;
@@ -116,6 +118,9 @@ function Character({
       ) : (
         img(pose)
       )}
+      {id === 'hi5fan' && !celebrate && !sleepy && (
+        <A.View style={[{ position: 'absolute' }, blink]}>{img(art.meditating)}</A.View>
+      )}
       {reveal && (
         <A.View style={[{ position: 'absolute' }, mystery]}>
           <Image source={pose} resizeMode="contain" style={{ width: n, height: n, tintColor: '#543073' }} />
@@ -155,6 +160,7 @@ const effects: Record<string, string[]> = {
   lily: ['ring', 'glint'],
   cloud: ['cloud'],
   sol: ['ray', 'flower'],
+  hi5fan: [],
   pebble: ['glint'],
   sprout: ['leaf'],
   luna: ['star'],
@@ -348,6 +354,7 @@ export const Panorama = memo(function Panorama({
       {!transparent && (
         <Image source={scenery[b.id]} style={{ position: 'absolute', width, height: h }} resizeMode="cover" />
       )}
+      {!transparent && b.id === 'hi5fan' && <StayHi phase={phase} height={h} banner />}
       {!still &&
         effects[b.id]
           .filter((kind) => !transparent || kind !== 'night')

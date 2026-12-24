@@ -1,3 +1,4 @@
+import { StayHi } from './StayHi';
 import { SceneMotion } from './SceneMotion';
 import React from 'react';
 import { Image, View, StyleSheet } from 'react-native';
@@ -12,6 +13,7 @@ const scenes: Record<string, [number, string, string, string, string]> = {
   lily: [require('../../assets/portraits/lily.webp'), '#59ba69', '#237746', '#e2f8ed', 'glint'],
   cloud: [require('../../assets/portraits/cloud.webp'), '#ac81e9', '#6843a6', '#f8e6fd', 'cloud'],
   sol: [require('../../assets/portraits/sol.webp'), '#f1ae47', '#ab5321', '#fff2d1', 'star'],
+  hi5fan: [require('../../assets/portraits/hi5fan.webp'), '#e64e39', '#963520', '#fff1cf', 'hands'],
   pebble: [require('../../assets/portraits/pebble.webp'), '#96a4dd', '#505b93', '#ebedfa', 'glint'],
   sprout: [require('../../assets/portraits/sprout.webp'), '#91bf47', '#497627', '#eff8cb', 'leaf'],
   luna: [require('../../assets/portraits/luna.webp'), '#9884f8', '#5041a6', '#eae4ff', 'star'],
@@ -138,8 +140,10 @@ export function Atmosphere({
         ]}
       />
       {subtle && <View style={[StyleSheet.absoluteFill, { backgroundColor: wash + (dark ? '8a' : 'a8') }]} />}
-      {!still && <SceneMotion clock={clock} scene={banner.id} quiet={practice || subtle} />}
-      {!still &&
+      {motif === 'hands' ? (
+        <StayHi phase={clock} height={height} quiet={practice || subtle} />
+      ) : !still && <SceneMotion clock={clock} scene={banner.id} quiet={practice || subtle} />}
+      {!still && motif !== 'hands' &&
         Array.from({ length: practice ? 4 : motif === 'rain' ? 16 : motif === 'cloud' ? 2 : 8 }, (_, i) => (
           <Drift key={i} clock={clock} i={i} motif={motif} height={height} />
         ))}
