@@ -32,14 +32,7 @@ export const PROGRESSION = {
     level30StartingRequirement: 3_972.029,
     precision: 1_000_000_000,
   },
-  streakFreezeCapacityByLevel: [
-    { minLevel: 1, maxLevel: 9, capacity: 0 },
-    { minLevel: 10, maxLevel: 29, capacity: 1 },
-    { minLevel: 30, maxLevel: 39, capacity: 2 },
-    { minLevel: 40, maxLevel: 49, capacity: 3 },
-    { minLevel: 50, maxLevel: 59, capacity: 4 },
-    { minLevel: 60, maxLevel: 99, capacity: 5 },
-  ] as const,
+  freezeCapacity: 3,
 } as const;
 
 export type RewardCategory = 'check_in' | 'meditation';
@@ -259,23 +252,12 @@ export function markRewardAwarded(cooldowns: RewardCooldowns, category: RewardCa
   };
 }
 
-export function getStreakFreezeCapacity(level: number) {
-  const normalized = clampLevel(level);
-  return (
-    PROGRESSION.streakFreezeCapacityByLevel.find(
-      (entry) => normalized >= entry.minLevel && normalized <= entry.maxLevel,
-    )?.capacity ?? 0
-  );
+export function getStreakFreezeCapacity(_level: number) {
+  return PROGRESSION.freezeCapacity;
 }
 
 export function getNextStreakFreezeUnlockLevel(level: number) {
-  const normalized = clampLevel(level);
-  if (normalized < 10) return 10;
-  if (normalized < 30) return 30;
-  if (normalized < 40) return 40;
-  if (normalized < 50) return 50;
-  if (normalized < 60) return 60;
-  return null;
+  return level < PROGRESSION.level.max ? clampLevel(level) + 1 : null;
 }
 
 export function buildLevelProgressBar(totalXp: number, segments = 10) {

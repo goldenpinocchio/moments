@@ -39,11 +39,21 @@ export function BookCover({count,open}:{count:number;open:()=>void}) {
 }
 
 type Entry = typeof catalog[number];
-export function BadgeBook({won,back,dark,width}:{won:ReadonlySet<string>;back:()=>void;dark:boolean;width:number}) {
-  const [index,select] = useState(-1);
+const allBadges = {
+  title: 'All Badges', note: 'Your earned badges appear first.', scene: 'celestial',
+  color: '#783397', tint: '#efdbff', sections: [] as string[], badges: catalog,
+};
+
+export function BadgeBook({won,back,dark,width,scrollTop}:{scrollTop:()=>void;won:ReadonlySet<string>;back:()=>void;dark:boolean;width:number}) {
+  const [index,select] = useState<number | 'all'>(-1);
   const [tab,switchTab] = useState(0);
   const [detail,show] = useState<Entry|null>(null);
-  const chapter = chapters[index];
+  const chapter = index === 'all' ? allBadges : chapters[index];
+  function openPage(next: typeof index) {
+    switchTab(0);
+    select(next);
+    scrollTop();
+  }
   const count = (items:Entry[])=>items.filter(a=>won.has(a.id)).length;
   const list = chapter?.badges ?? catalog;
   const total = count(list);
@@ -52,14 +62,24 @@ export function BadgeBook({won,back,dark,width}:{won:ReadonlySet<string>;back:()
   const paper = dark?'#342540':'#fff6e8';
   const small = width<350;
   const group = chapter?.sections[tab];
-  const visible = list.filter(a=>a.section===group).sort((a,b)=>Number(won.has(b.id))-Number(won.has(a.id)));
+  const visible = list.filter(a=>index==='all'||a.section===group).sort((a,b)=>Number(won.has(b.id))-Number(won.has(a.id)));
   const title = (a:Entry)=>a.hidden&&!won.has(a.id)?'Mystery badge':a.title;
   const cols = group==='companions'&&!small?5:small?3:4;
   const size = Math.min(64,Math.floor((width-42)/cols)-8);
+  const progressStyle = {...row,backgroundColor:'#ffffffed',padding:12,borderRadius:22,marginVertical:6};
+  const progress = <>
+    <Star fill="#ffce47" color="#e9951b" size={31}/>
+    <View style={{flex:1,gap:5}}>
+      {label(total+' / '+list.length+' Badges Earned',15)}
+      <View style={{height:10,borderRadius:6,backgroundColor:'#e9ded3'}}>
+        <View style={{height:10,borderRadius:6,width:100*total/list.length+'%' as `${number}%`,backgroundColor:color}}/>
+      </View>
+    </View>
+  </>;
   return <>
     <View style={{...center,minHeight:44}}>
       {label('Moments',24,ink)}
-      <Pressable accessibilityRole="button" accessibilityLabel={chapter?'Back to Badge Book':'Back to Profile'} onPress={()=>chapter?select(-1):back()}
+      <Pressable accessibilityRole="button" accessibilityLabel={chapter?'Back to Badge Book':'Back to Profile'} onPress={()=>chapter?openPage(-1):back()}
         style={{...center,...shadow,position:'absolute',left:0,width:42,height:42,borderRadius:24,backgroundColor:paper}}>
         <ChevronLeft color={ink}/>
       </Pressable>
@@ -76,18 +96,18 @@ export function BadgeBook({won,back,dark,width}:{won:ReadonlySet<string>;back:()
             {label(chapter.title,small?19:23,'white')}
           </View>:<><Flower2 size={37} color="#a74499" fill="#ffd2e7"/>{label('The Badge Book',28,ink)}</>}
           {label(chapter?.note??'A collection of your practice, progress and special moments.',14,ink,false)}
-          <View style={{...row,backgroundColor:'#ffffffed',padding:12,borderRadius:22,marginVertical:6}}>
-            <Star fill="#ffce47" color="#e9951b" size={31}/>
-            <View style={{flex:1,gap:5}}>
-              {label(total+' / '+list.length+' Badges Earned',15)}
-              <View style={{height:10,borderRadius:6,backgroundColor:'#e9ded3'}}>
-                <View style={{height:10,borderRadius:6,width:100*total/list.length+'%' as `${number}%`,backgroundColor:color}}/>
-              </View>
-            </View>
-          </View>
+          {chapter ? (
+            <View style={progressStyle}>{progress}</View>
+          ) : (
+            <Pressable accessibilityRole="button" accessibilityLabel={total+' / '+list.length+' Badges Earned, view all badges'}
+              onPress={()=>openPage('all')} style={({pressed})=>({...progressStyle,opacity:pressed?.75:1})}>
+              {progress}
+              <ChevronRight color={color} size={19}/>
+            </Pressable>
+          )}
           {!chapter?chapters.map((c,i)=>{
             const Icon=icons[i];
-            return <Pressable key={c.title} accessibilityRole="button" accessibilityLabel={c.title} onPress={()=>{switchTab(0);select(i)}}
+            return <Pressable key={c.title} accessibilityRole="button" accessibilityLabel={c.title} onPress={()=>openPage(i)}
               style={{...row,width:'100%',overflow:'hidden',borderWidth:2,borderColor:'white',borderRadius:32,minHeight:86,padding:7}}>
               <Image source={scenery[c.scene]} style={{...fill,width:'100%',height:'100%'}}/>
               <LinearGradient start={{x:0,y:0}} end={{x:1,y:0}} colors={[c.tint,'#fffcf3f5','#ffffff22']} locations={[0,.56,1]} style={fill}/>

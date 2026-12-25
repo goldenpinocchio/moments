@@ -91,6 +91,25 @@ test('equip now preserves banner, includes first equip badge exactly once', () =
   expect(equip(equipped, 'sol').xp).toBe(done.xp + 22);
   expect(equip(equipped, 'piko')).toBe(equipped);
 });
+test('equip now applies the unlocked banner without changing the companion or XP', () => {
+  const start = session();
+  start.bannerId = 'lily';
+  start.companion = 'lily';
+  const done = finishPractice(start, false);
+  const collection = advance(advance(done, 0), 1);
+  expect(collection.receipt?.stages[2]).toMatchObject({ kind: 'collection', id: 'sol' });
+  expect(advance(collection, 2).bannerId).toBe('lily');
+
+  const equipped = advance(collection, 2, true);
+  const reopened = hydrateLegacyState(JSON.parse(JSON.stringify(equipped)));
+  expect(currentBanner(reopened.bannerId, earned(reopened)).id).toBe('sol');
+  expect(reopened.companion).toBe('lily');
+  expect(reopened.xp).toBe(done.xp);
+  expect(advance(equipped, 2, true)).toBe(equipped);
+
+  const locked = { ...collection, achievements: start.achievements, lifetimeStats: start.lifetimeStats };
+  expect(advance(locked, 2, true).bannerId).toBe('lily');
+});
 test('ordinary activity on cooldown skips irrelevant rewards', () => {
   const s = session();
   s.lifetimeStats.meditationSessions = 1;

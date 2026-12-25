@@ -287,7 +287,6 @@ export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep
                   borderColor: '#ffffffaa', borderWidth: 2 }} />
               ))}
             </View>
-            {label('Choose this theme in Companions', 15, false)}
             {stage.duos.map((name) => (
               <View key={name}>{label('New duo · ' + name, 16)}</View>
             ))}
@@ -301,6 +300,7 @@ export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep
               </View>
             </View>
           </Pop>
+          {button('Equip Now', true)}
         </>
       )}
       {stage.kind === 'badges' && (
@@ -323,7 +323,7 @@ export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep
           {label('+' + stage.bonus + ' XP included in your total', 17)}
         </>
       )}
-      {button('Continue', false, stage.kind !== 'friend')}
+      {button('Continue', false, stage.kind !== 'friend' && stage.kind !== 'collection')}
       {r.stages.length > 1 && (
         <View
           accessibilityLabel={'Reward ' + (r.index + 1) + ' of ' + r.stages.length}

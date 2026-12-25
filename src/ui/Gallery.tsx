@@ -2,7 +2,7 @@ import { reserved } from '../domain/codes';
 import { GlowButton } from './GlowButton';
 import { palette } from './Atmosphere';
 import React, { useState } from 'react';
-import { View, Text, Pressable, Image } from 'react-native';
+import { View, Text, Pressable, Image, type LayoutChangeEvent } from 'react-native';
 import { Check, LockKeyhole, PawPrint, Images } from 'lucide-react-native';
 import {
   companions,
@@ -15,6 +15,8 @@ import { Panorama } from './Panorama';
 const row = { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } as const;
 const green = '#53872d';
 export function Gallery({
+  onLayout,
+  paused,
   width,
   selected,
   owned,
@@ -28,6 +30,8 @@ export function Gallery({
   scrollTop,
   startBanners,
 }: {
+  onLayout: (event: LayoutChangeEvent) => void;
+  paused: boolean;
   width: number;
   selected: CompanionId;
   owned: CompanionId[];
@@ -145,10 +149,12 @@ export function Gallery({
     );
   }
   return (
-    <View style={{ gap: 12 }}>
-      {label(gallery ? 'Companion Banners' : 'My Companions', width < 330 ? 26 : 30)}
-      <View style={{ borderRadius: 22, backgroundColor: card, overflow: 'hidden' }}>
-        <Panorama banner={scene} visitor={friend} width={width} still={still} />
+    <>
+      <View style={{marginBottom: 7}}>
+        {label(gallery ? 'Companion Banners' : 'My Companions', width < 330 ? 26 : 30)}
+      </View>
+      <View onLayout={onLayout} style={{ borderRadius: 22, backgroundColor: card, overflow: 'hidden' }}>
+        <Panorama banner={scene} visitor={friend} width={width} still={still} playArea={width / 3} paused={paused} />
         <View style={{ padding: 10, gap: 7 }}>
           {label(companions[friend].name + ' · ' + scene.name, 17)}
           {active ? (
@@ -169,7 +175,7 @@ export function Gallery({
           )}
         </View>
       </View>
-      <View style={{ ...row, gap: 3 }}>
+      <View style={{ ...row, gap: 3, marginTop: 7 }}>
         {['Companions', 'Banners'].map((m) => (
           <Pressable
             key={m}
@@ -200,7 +206,7 @@ export function Gallery({
       {groups.map((g, index) => {
         const items = list.filter((b) => !secrets.includes(b) && canUse(b, owned) === (index === 0));
         return (
-          <View key={g} style={{ gap: 9 }}>
+          <View key={g} style={{ gap: 9, marginTop: 7 }}>
             <View style={row}>
               {label(g, 19)}
               {index === 0 && label(items.length + '/' + (list.length + reserved.length) + ' unlocked', 13)}
@@ -221,6 +227,6 @@ export function Gallery({
           </View>
         );
       })}
-    </View>
+    </>
   );
 }

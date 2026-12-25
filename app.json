@@ -19,7 +19,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png",
+      "favicon": "./favicon.png",
       "output": "single"
     },
     "experiments": { "baseUrl": "/moments" },

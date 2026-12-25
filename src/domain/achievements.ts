@@ -99,6 +99,7 @@ export function reconcile(s: MomentsState) {
     m.friends = friends.length;
     const regularFriends = friends.filter(id => String(rules[id][2]) !== 'code').length;
     for (const a of awards) {
+      if (a.metric === 'code') continue;
       if (seen.has(a.id)) continue;
       m.level = getLevelFromXp(s.xp);
       m.count = [...seen].filter((k) => valid.has(k)).length;

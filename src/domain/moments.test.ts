@@ -93,12 +93,10 @@ describe('final progression values', () => {
     const snapshot = getLevelSnapshot(1_220);
     expect(snapshot.level).toBeGreaterThan(1);
     expect(progressPercentFromTotal(1_220)).toBeGreaterThan(0);
-    expect(streakFreezeCapacityForLevel(9)).toBe(0);
-    expect(streakFreezeCapacityForLevel(10)).toBe(1);
-    expect(streakFreezeCapacityForLevel(30)).toBe(2);
-    expect(streakFreezeCapacityForLevel(50)).toBe(4);
+    expect(streakFreezeCapacityForLevel(1)).toBe(3);
+    expect(streakFreezeCapacityForLevel(99)).toBe(3);
     expect(nextStreakFreezeUnlockLevel(9)).toBe(10);
-    expect(nextStreakFreezeUnlockLevel(60)).toBeNull();
+    expect(nextStreakFreezeUnlockLevel(99)).toBeNull();
   });
 });
 
@@ -281,7 +279,7 @@ describe('timers and summaries', () => {
     expect(profile.xp).toBe(55);
     expect(profile.moments).toBe(7);
     expect(profile.lifetimeCheckIns).toBe(1);
-    expect(profile.streakFreezeCapacity).toBe(0);
+    expect(profile.streakFreezeCapacity).toBe(3);
   });
 
   test('completion summary includes level progress and cooldown state', () => {
@@ -341,4 +339,37 @@ describe('timezone handling', () => {
     expect(dateKeyFor(utc, 'UTC')).toBe('2024-01-01');
     expect(dateKeyFor(utc, 'America/Los_Angeles')).toBe('2023-12-31');
   });
+});
+
+test('first companion stays on each day and freezes survive reloading without granting practice credit', () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date('2026-01-31T12:00Z'));
+    const state = stateWithUtcTimezone();
+    expect(state.streakFreezeInventory).toBe(1);
+    recordBreathAttempt(state);
+    state.companion = 'cloud';
+    recordBreathAttempt(state);
+    vi.advanceTimersByTime(2 * 86400000);
+    const restored = hydrateLegacyState(state);
+    expect(restored.frozenDates).toEqual(['2026-02-01']);
+    expect(restored.streakFreezeInventory).toBe(0);
+    const session = startMeditation(restored, 'countdown', 5);
+    vi.advanceTimersByTime(300000);
+    finishMeditation(restored, session.id);
+    expect(restored.currentStreak).toBe(2);
+    expect(restored.streakDates).toEqual(['2026-01-31','2026-02-02']);
+    expect(restored.streakCompanions).toEqual({'2026-01-31':'lily','2026-02-02':'cloud'});
+    expect(restored.streakFreezeInventory).toBe(1);
+    expect(hydrateLegacyState(restored).streakFreezeInventory).toBe(1);
+    for (let i = 0; i < 5; i++) {
+      vi.advanceTimersByTime(4 * 3600000);
+      const next = startMeditation(restored, 'countdown', 15);
+      vi.advanceTimersByTime(900000);
+      finishMeditation(restored, next.id);
+    }
+    expect(restored.streakFreezeInventory).toBe(3);
+  } finally {
+    vi.useRealTimers();
+  }
 });

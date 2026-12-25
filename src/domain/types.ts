@@ -102,6 +102,9 @@ export interface MomentsState {
   currentStreak: number;
   longestStreak: number;
   streakFreezeInventory: number;
+  freezeGrants: number;
+  frozenDates: string[];
+  streakCompanions: Record<string, import('../../assets/companions/catalog').CompanionId>;
   lastCheckInDateKey?: string;
   streakDates: string[];
   breathAttempts: BreathAttempt[];

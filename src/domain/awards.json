@@ -638,5 +638,15 @@
     "target": 75,
     "hidden": true,
     "section": "wonders"
+  },
+  {
+    "id": "fart-chime",
+    "title": "A Little Wind",
+    "hint": "Unlock the Fart finish chime",
+    "xp": 0,
+    "metric": "code",
+    "target": 1,
+    "hidden": true,
+    "section": "wonders"
   }
 ]

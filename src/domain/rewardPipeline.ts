@@ -1,5 +1,6 @@
 import type { MomentsState, XpEvent } from './types';
 import { levelFromXp } from './gamification';
+import { getStreakFreezeCapacity } from './progression';
 import { nowIso } from './time';
 
 export type EconomicRewardStatus = 'pending' | 'approved' | 'submitted' | 'confirmed' | 'failed' | 'reversed';
@@ -27,8 +28,14 @@ export function awardXp(state: MomentsState, event: Omit<XpEvent, 'id' | 'create
   };
 
   state.xpEvents = [xpEvent, ...state.xpEvents];
+  const before = levelFromXp(state.xp);
   state.xp += xpEvent.amount;
   state.level = levelFromXp(state.xp);
+  if (state.level > before) {
+    const gained = Math.min(state.level - before, getStreakFreezeCapacity(state.level) - state.streakFreezeInventory);
+    state.streakFreezeInventory += gained;
+    state.freezeGrants += gained;
+  }
   return xpEvent;
 }
 

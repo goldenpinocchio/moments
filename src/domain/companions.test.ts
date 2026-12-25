@@ -76,6 +76,9 @@ test('a gap breaks a streak and earned streak rewards persist', () => {
   }
   vi.advanceTimersByTime(3 * 86400000);
   recordBreathAttempt(s);
+  expect(s.currentStreak).toBe(121);
+  vi.advanceTimersByTime(5 * 86400000);
+  recordBreathAttempt(s);
   expect(s.currentStreak).toBe(1);
   expect(earned(s)).toContain('bloom');
 });

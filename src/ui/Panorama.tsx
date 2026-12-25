@@ -1,3 +1,4 @@
+import { InteractiveCompanion } from './InteractiveCompanion';
 import { StayHi } from './StayHi';
 import Svg, { Ellipse } from 'react-native-svg';
 import React, { memo, useEffect } from 'react';
@@ -107,7 +108,7 @@ function Character({
     <Image source={src} resizeMode="contain" style={{ width: n, height: n }} />
   );
   return (
-    <A.View style={[{ width: n, height: n }, style]}>
+    <A.View pointerEvents="none" style={[{ width: n, height: n }, style]}>
       {id === 'mochi' ? (
         <>
           <A.View style={[{ height: n * 0.24, overflow: 'hidden' }, ear]}>{img(pose)}</A.View>
@@ -327,6 +328,8 @@ export const Panorama = memo(function Panorama({
   reveal = false,
   backdrop = false,
   transparent = false,
+  playArea,
+  paused = false,
   visitor,
 }: {
   banner: Banner;
@@ -336,6 +339,8 @@ export const Panorama = memo(function Panorama({
   reveal?: boolean;
   backdrop?: boolean;
   transparent?: boolean;
+  playArea?: number;
+  paused?: boolean;
   visitor?: CompanionId;
 }) {
   // Solo scenes host the active companion. Keep both friends in special duos.
@@ -346,35 +351,42 @@ export const Panorama = memo(function Panorama({
       : b.cast.includes(visitor)
         ? b.cast
         : [b.cast[0], visitor, b.cast[1]];
-  const phase = useCycle(still),
+  const interactive = playArea !== undefined;
+  const phase = useCycle(still || paused),
     h = width / 3,
     n = h * (celebrate ? 0.9 : 0.94);
   return (
-    <View style={{ width, height: h, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+    <View pointerEvents={interactive ? 'box-none' : 'none'}
+      style={{ width, height: h, overflow: interactive ? 'visible' : 'hidden', alignItems: 'center', justifyContent: 'center' }}>
       {!transparent && (
         <Image source={scenery[b.id]} style={{ position: 'absolute', width, height: h }} resizeMode="cover" />
       )}
       {!transparent && b.id === 'hi5fan' && <StayHi phase={phase} height={h} banner />}
-      {!still &&
-        effects[b.id]
-          .filter((kind) => !transparent || kind !== 'night')
-          .map((k) =>
-            Array.from(
-              {
-                length: ['ray', 'fire', 'night', 'beam'].includes(k)
-                  ? 1
-                  : k === 'rain' || k === 'snow'
-                    ? 13
-                    : k === 'cloud' || k === 'ring'
-                      ? 2
-                      : 5,
-              },
-              (_, i) => <Ambient key={k + i} kind={k} phase={phase} i={i} h={h} />,
-            ),
-          )}
+      <View pointerEvents="none" style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+        {!still &&
+          effects[b.id]
+            .filter((kind) => !transparent || kind !== 'night')
+            .map((k) =>
+              Array.from(
+                {
+                  length: ['ray', 'fire', 'night', 'beam'].includes(k)
+                    ? 1
+                    : k === 'rain' || k === 'snow'
+                      ? 13
+                      : k === 'cloud' || k === 'ring'
+                        ? 2
+                        : 5,
+                },
+                (_, i) => <Ambient key={k + i} kind={k} phase={phase} i={i} h={h} />,
+              ),
+            )}
+      </View>
       {!backdrop && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: h * 0.07 }}>
-          {cast.map((id) => (
+        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: h * 0.07 }}>
+          {cast.map((id) => interactive ? (
+            <InteractiveCompanion key={id} id={id} still={still} playArea={playArea} paused={paused}
+              size={cast.length === 3 && id !== visitor ? n * 0.77 : n} />
+          ) : (
             <Character
               key={id}
               reveal={reveal && !still}

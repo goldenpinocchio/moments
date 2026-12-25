@@ -34,3 +34,13 @@ test('Stay Hi reveals the hidden portrait and matching banner exactly once', () 
   expect(saved.achievements.filter(a => a.id === 'companion-hi5fan')).toHaveLength(1);
   expect(redeemCode(saved, ' stay hi ').next).toBeUndefined();
 });
+
+test('beans unlocks one hidden finish chime badge across reloads', () => {
+  const s = createInitialState();
+  const next = redeemCode(s, ' bEaNs ').next!;
+  const saved = hydrateLegacyState(JSON.parse(JSON.stringify(next)));
+  expect(saved.achievements.filter(a => a.id === 'fart-chime')).toHaveLength(1);
+  expect(redeemCode(saved, 'beans').next).toBeUndefined();
+  expect(saved.xp).toBe(s.xp);
+  expect(earned(saved)).toEqual(earned(s));
+});

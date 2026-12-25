@@ -3,7 +3,7 @@ import { catalog, reconcile } from './achievements';
 import { earned } from './companions';
 import { finishMeditation, recordBreathAttempt } from './moments';
 import { getLevelFromXp } from './progression';
-import { banners, canUse } from './banners';
+import { banners, canUse, type Banner } from './banners';
 import type { MomentsState } from './types';
 export type Stage =
   | { kind: 'complete' }
@@ -88,12 +88,22 @@ export function equip(s: MomentsState, id: CompanionId) {
     next.receipt = { ...s.receipt, stages: [...s.receipt.stages, ...additions(baseline(s), next)] };
   return next;
 }
+export function equipBanner(state: MomentsState, banner: Banner) {
+  if (state.bannerId === banner.id || !canUse(banner, earned(state))) return state;
+  return { ...state, bannerId: banner.id };
+}
+
 // The receipt is a read-only accounting of completed work. An old tap cannot skip a later page.
 export function advance(s: MomentsState, index: number, use = false): MomentsState {
   const r = s.receipt;
   if (!r || index !== r.index) return s;
   const stage = r.stages[index];
-  const next = use && stage.kind === 'friend' ? equip(s, stage.id) : s;
+  let next = s;
+  if (use && stage.kind === 'friend') next = equip(s, stage.id);
+  if (use && stage.kind === 'collection') {
+    const banner = banners.find(b => b.id === stage.id);
+    if (banner) next = equipBanner(s, banner);
+  }
   const pending = next.receipt!;
   return {
     ...next,

@@ -61,23 +61,37 @@ function maybeUnlock(state: MomentsState, id: string, title: string) {
 // ISO calendar keys avoid daylight-saving offsets when comparing local days.
 export function refreshStreak(state: MomentsState) {
   if (!state.streakDates.length) return;
-  const dates = [...new Set(state.streakDates)].sort();
-  let run = 0;
-  let best = 0;
-  let last = 0;
-  for (const day of dates) {
-    const stamp = Date.parse(day);
-    run = stamp - last === 86400000 ? run + 1 : 1;
-    best = Math.max(best, run);
-    last = stamp;
+  const dayMs = 86400000;
+  const today = Date.parse(getTodayKey(state));
+  const practice = new Set(state.streakDates);
+  const dates = [...new Set([...practice, ...state.frozenDates])].sort();
+  let last = Date.parse(dates[dates.length - 1]);
+  while (last + dayMs < today && state.streakFreezeInventory > 0) {
+    last += dayMs;
+    const frozen = new Date(last).toISOString().slice(0, 10);
+    state.frozenDates = [...state.frozenDates, frozen];
+    dates.push(frozen);
+    state.streakFreezeInventory--;
   }
-  state.currentStreak = Date.parse(getTodayKey(state)) - last > 86400000 ? 0 : run;
-  state.longestStreak = best;
+  let run = 0;
+  let previous = 0;
+  for (const date of dates) {
+    const stamp = Date.parse(date);
+    if (stamp - previous !== dayMs) run = 0;
+    if (practice.has(date)) run++;
+    state.longestStreak = Math.max(state.longestStreak, run);
+    previous = stamp;
+  }
+  state.currentStreak = today - last > dayMs ? 0 : run;
 }
 
 function updateStreak(state: MomentsState, dateKey: string) {
-  if (!state.streakDates.includes(dateKey)) state.streakDates = [...state.streakDates, dateKey].sort();
-  refreshStreak(state);
+  if (!state.streakDates.includes(dateKey)) {
+    refreshStreak(state);
+    state.streakDates = [...state.streakDates, dateKey].sort();
+    state.streakCompanions = { ...state.streakCompanions, [dateKey]: state.companion ?? 'lily' };
+    refreshStreak(state);
+  }
   state.lastCheckInDateKey = dateKey;
 }
 
@@ -125,7 +139,7 @@ function recordCompletedActivity(state: MomentsState, record: ProgressionActivit
   const existing = upsertActivityRecord(state, record);
   if (existing !== record) return existing;
 
-  const day = ensureDayActivity(state, record.completedAt.slice(0, 10));
+  const day = ensureDayActivity(state, dateKeyFor(new Date(record.completedAt), state.timeZone));
   day.xpEarned += record.xpAwarded;
   day.momentsEarned += record.momentsAwarded;
   return record;
@@ -143,7 +157,10 @@ export function createInitialState(): MomentsState {
     totalMinutes: 0,
     currentStreak: 0,
     longestStreak: 0,
-    streakFreezeInventory: 0,
+    streakFreezeInventory: 1,
+    freezeGrants: 1,
+    frozenDates: [],
+    streakCompanions: {},
     streakDates: [],
     breathAttempts: [],
     meditationSessions: [],
@@ -274,6 +291,7 @@ export function finishMeditation(state: MomentsState, sessionId: string) {
   const { minutes, xp: durationXp } = meditationCredit(session);
   if (!Number.isFinite(minutes) || minutes < 1) return session;
 
+  session.dateKey = dateKeyFor(new Date(session.completedAt), state.timeZone);
   const day = ensureDayActivity(state, session.dateKey);
   day.meditationCount += 1;
   day.meditationMinutes += minutes;
@@ -421,8 +439,12 @@ export function hydrateLegacyState(raw: Partial<MomentsState> | null | undefined
     lifetimeStats: inferLifetimeStats(raw, activityRecords),
     currentTimeIso: raw.currentTimeIso || base.currentTimeIso,
     level: raw.xp ? levelFromXp(raw.xp) : (raw.level || 1),
-    streakFreezeInventory: raw.streakFreezeInventory ?? 0,
+    // Keep grants and spent dates in snapshot JSON across legacy inventory recalculation.
+    freezeGrants: raw.freezeGrants ?? Math.max(1, Math.min(3, raw.streakFreezeInventory ?? 0)),
+    frozenDates: raw.frozenDates ?? [],
+    streakCompanions: raw.streakCompanions ?? {},
   };
+  state.streakFreezeInventory = Math.max(0, state.freezeGrants - state.frozenDates.length);
   syncDerivedState(state);
   refreshStreak(state);
   return state;
