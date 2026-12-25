@@ -1,5 +1,5 @@
 export type AuthMode = 'guest' | 'authenticated';
-export type AuthProvider = 'guest' | 'phone' | 'google';
+export type AuthProvider = 'guest' | 'email' | 'phone' | 'google';
 
 export interface MomentsIdentity {
   id: string;

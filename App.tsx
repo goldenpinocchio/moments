@@ -14,7 +14,7 @@ import { PawPrint, Pencil } from 'lucide-react-native';
 import { ClockWheel } from './src/ui/Details';
 import { Sun, Moon, MountainSnow, Flame } from 'lucide-react-native';
 import { catalog, reconcile as unlock, cooldown } from './src/domain/achievements';
-import { phoneAuth } from './src/auth/phone';
+import { digits, emailAuth, normalizeEmail } from './src/auth/email';
 import { Box, makeTheme, Mascot, XP, icons, Reveal } from './src/ui/delight';
 import { ThemeProvider } from '@shopify/restyle';
 import { choices, type Chime } from './src/ui/chimes';
@@ -123,10 +123,11 @@ export default function App() {
 }
 function PracticeApp() {
   const [fonts, fontError] = useFonts({ Nunito_700Bold, Nunito_900Black });
-  const [syncWarning, setSyncWarning] = useState(false);
+  const [syncWarning, setSyncWarning] = useState('');
   const [linked, link] = useState(false);
   const [signup, create] = useState(true);
-  const [phone, setPhone] = useState('');
+  const [phoneMember, setPhoneMember] = useState(false);
+  const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [sent, markSent] = useState(false);
   const [busy, wait] = useState(false);
@@ -140,6 +141,7 @@ function PracticeApp() {
   const [giftCode, setGiftCode] = useState('');
   const [giftMessage, setGiftMessage] = useState('');
   const [page, go] = useState<Page>('intro');
+  const [accountNotice, setAccountNotice] = useState('');
   const [notice, announce] = useState('');
   const [name, edit] = useState('');
   const [mode, setMode] = useState<MomentMode>('countdown');
@@ -216,9 +218,12 @@ function PracticeApp() {
 
     (async () => {
       const loaded = await momentsRepository.load();
-      const member = await phoneAuth.member();
+      const user = await emailAuth.current();
+      const member = !!user && !user.is_anonymous;
       if (cancelled) return;
       link(member);
+      setPhoneMember(!!user?.phone && !user.email);
+      if (loaded.preferences) save({ ...defaults, ...loaded.preferences });
       unlock(loaded);
       setState(loaded);
       go(
@@ -231,7 +236,9 @@ function PracticeApp() {
               : 'intro',
       );
       setIsHydrated(true);
-    })();
+    })().catch(() => {
+      if (!cancelled) warn('Could not open your saved progress. Reconnect and reopen Moments.');
+    });
 
     return () => {
       cancelled = true;
@@ -239,12 +246,21 @@ function PracticeApp() {
   }, []);
 
   useEffect(() => {
-    if (!isHydrated) return;
-    saves.current = saves.current
-      .then(() => momentsRepository.save({ ...state, currentTimeIso: nowIso() }))
-      .then(() => setSyncWarning(false))
-      .catch(() => setSyncWarning(true));
-  }, [isHydrated, state]);
+    if (!isHydrated || !preferencesLoaded) return;
+    const persist = () => {
+      saves.current = saves.current
+        .then(() => momentsRepository.save({ ...state, preferences: prefs, currentTimeIso: nowIso() }))
+        .then(() => setSyncWarning(''))
+        .catch(e => setSyncWarning(e instanceof Error ? e.message : 'Sync pending.'));
+    };
+    persist();
+    const retry = setInterval(() => { if (syncWarning) persist(); }, 30000);
+    if (typeof window !== 'undefined') window.addEventListener('online', persist);
+    return () => {
+      clearInterval(retry);
+      if (typeof window !== 'undefined') window.removeEventListener('online', persist);
+    };
+  }, [isHydrated, preferencesLoaded, state, prefs, syncWarning]);
 
   useEffect(() => {
     return () => {
@@ -323,35 +339,52 @@ function PracticeApp() {
       restoredLight: state.restoredLight || (dark && value === 'light'),
     });
   }
-  function openPhone(make: boolean) {
+  const resendSeconds = emailAuth.remaining();
+  function openEmail(make: boolean) {
+    if (busy) return;
     create(make);
     setCode('');
-    setPhone('');
+    setEmail('');
     markSent(false);
     setScreen('account');
   }
-  async function submitPhone() {
+  async function submitEmail(resend = false) {
     if (busy) return;
-    const number = phone.replace(/[ ()-]/g, '');
-    if (!/^\+[1-9]\d{7,14}$/.test(number)) return warn('Include your country code, starting with +.');
     wait(true);
     warn('');
     try {
+      const address = normalizeEmail(email);
       await saves.current;
-      if (!sent) {
-        await phoneAuth.send(number, signup);
+      if (!sent || resend) {
+        await emailAuth.send(address, signup);
+        setEmail(address);
+        setCode('');
         markSent(true);
         return;
       }
-      if (!/^\d{4,10}$/.test(code)) return warn('Enter the code from your text.');
-      const loaded = await phoneAuth.verify(number, code, signup);
-      const next = { ...(signup ? state : loaded), welcomed: true };
+      const prior = await emailAuth.current();
+      if (!signup && prior?.is_anonymous) {
+        // Keep progress reachable on this device when switching away from a guest session.
+        const guestKey = 'moments-state-v1';
+        if (!await AsyncStorage.getItem(guestKey))
+          await AsyncStorage.setItem(guestKey, JSON.stringify({ ...state, preferences: prefs }));
+      }
+      const account = await emailAuth.verify(address, code);
+      const loaded = account.linked ? state : await momentsRepository.load(
+        account.id, account.fresh ? { ...state, preferences: prefs } : undefined,
+      );
+      setAccountNotice(signup && !account.fresh && !account.linked
+        ? 'Signed in to your existing account. Your guest progress is separate on this device.' : '');
+      if (!account.linked) save({ ...defaults, ...loaded.preferences });
+      const next = { ...loaded, welcomed: true };
       unlock(next);
       setState(next);
       link(true);
-      setPhone('');
+      setPhoneMember(false);
+      setEmail('');
       setCode('');
       markSent(false);
+      setSyncWarning('');
       go(next.receipt ? 'summary' : next.activeSessionId ? 'meditation' : 'home');
     } catch (e) {
       warn(e instanceof Error ? e.message : 'Please try again.');
@@ -362,6 +395,7 @@ function PracticeApp() {
 
   function setScreen(p: Page) {
     if (busy) return;
+    if (page === 'account' && p !== 'account') { setCode(''); setEmail(''); markSent(false); }
     if (page === 'chime') playFinish();
     if (breathTimer.current) {
       clearTimeout(breathTimer.current);
@@ -482,7 +516,8 @@ function PracticeApp() {
     if (due && !prefs.quiet && prefs.sound && !activeSession && page !== 'breath') sound('tap');
   }, [due]);
   if (!isHydrated || !preferencesLoaded || (!fonts && !fontError))
-    return <ActivityIndicator style={{ flex: 1 }} />;
+    return error ? <Text accessibilityRole="alert" style={{ padding: 32 }}>{error}</Text>
+      : <ActivityIndicator style={{ flex: 1 }} />;
   const row = {
     flexDirection: 'row',
     alignItems: 'center',
@@ -971,55 +1006,52 @@ function PracticeApp() {
             {scene('solo', hero * 1.29)}
             {txt('Make time\nfor you', 43)}
             {btn('Continue as Guest', () => setScreen('home'))}
-            {btn('Create account', () => openPhone(true), 'person-outline', true, true)}
+            {btn('Create account', () => openEmail(true), 'person-outline', true, true)}
           </>
         );
       case 'account':
         return (
           <>
-            {header(state.welcomed ? 'settings' : 'intro')}
-            {scene('duo', hero * 0.8)}
-            {txt(sent ? 'Check your texts' : signup ? 'Create account' : 'Phone sign-in', 30)}
-            {txt(
-              sent
-                ? 'Enter the code sent to ' + phone
-                : signup
-                  ? 'Keep your guest progress by linking a new phone number.'
-                  : 'Sign in to an existing account. Its progress will open separately from this guest practice.',
-              17,
-              false,
+            {header(state.welcomed || linked ? 'settings' : 'intro')}
+            {scene('duo', hero * 0.73)}
+            {txt(sent ? 'Check your email' : phoneMember ? 'Link email' : signup ? 'Create account' : 'Sign in', 30)}
+            {txt(sent ? 'Enter the six-digit code sent to ' + email
+              : phoneMember ? 'Verify an email address to keep using this account.'
+              : signup ? 'Save your progress and take your companions with you wherever you go.'
+              : 'Open your saved account. Guest progress stays separate.', 17, false)}
+            {sent ? (
+              <TextInput key="otp" accessibilityLabel="Six-digit verification code"
+                style={{ ...input, fontSize: 26, letterSpacing: 10 }}
+                placeholder="······" placeholderTextColor={ink + '88'}
+                keyboardType="number-pad" inputMode="numeric" autoComplete="one-time-code"
+                textContentType="oneTimeCode" autoFocus editable={!busy}
+                value={code} onChangeText={v => setCode(v.replace(/\D/g, '').slice(0, digits))}
+                onSubmitEditing={() => submitEmail()} />
+            ) : (
+              <TextInput key="email" accessibilityLabel="Your email address" style={input}
+                placeholderTextColor={ink + '88'} placeholder="Your email address"
+                autoComplete="email" textContentType="emailAddress" autoCapitalize="none"
+                keyboardType="email-address" inputMode="email" autoCorrect={false} returnKeyType="send"
+                editable={!busy} value={email} onChangeText={v => { setEmail(v); warn(''); }}
+                onSubmitEditing={() => submitEmail()} />
             )}
-            <TextInput
-              accessibilityLabel={sent ? 'Verification code' : 'Phone number'}
-              style={input}
-              placeholderTextColor={ink + '88'}
-              placeholder={sent ? 'Verification code' : '+1 555 123 4567'}
-              keyboardType={sent ? 'number-pad' : 'phone-pad'}
-              value={sent ? code : phone}
-              onChangeText={sent ? setCode : setPhone}
-              maxLength={sent ? 10 : 24}
-            />
-            {momentsRepository.mode === 'local' &&
-              txt('Local preview · SMS is disabled. Continue as a guest to explore.', 15, false)}
-            {!!error && txt(error, 15)}
-            {busy ? <ActivityIndicator /> : btn(sent ? 'Verify code' : 'Send code', submitPhone)}
-            {sent &&
-              btn(
-                'Change phone number',
-                () => {
-                  setCode('');
-                  markSent(false);
-                },
-                undefined,
-                true,
-                true,
-              )}
-            {btn(
-              state.welcomed ? 'Back to settings' : 'Continue as Guest',
-              () => setScreen(state.welcomed ? 'settings' : 'home'),
-              undefined,
-              true,
-              true,
+            {!!error && <View accessibilityRole="alert" accessibilityLiveRegion="assertive">{txt(error, 15)}</View>}
+            {busy ? <ActivityIndicator accessibilityLabel="Please wait" /> :
+              btn(sent ? 'Verify & continue' : 'Send verification code', () => submitEmail())}
+            {!sent && txt("No password needed. We'll email you a secure sign-in code.", 15, false)}
+            {resendSeconds > 0 && txt('Resend code in ' + resendSeconds + 's', 15, false)}
+            {sent && !resendSeconds && !busy && btn('Resend code', () => submitEmail(true), undefined, true, true)}
+            {sent && btn('Change email address', () => {
+              if (busy) return;
+              setCode('');
+              warn('');
+              markSent(false);
+            }, undefined, true, true)}
+            {!linked && btn('Continue as Guest', () => setScreen('home'), undefined, true, true)}
+            {!sent && !linked && (
+              <Pressable accessibilityRole="button" onPress={() => openEmail(!signup)} style={{ padding: 10 }}>
+                {txt(signup ? 'Already have an account? Sign in' : 'New to Moments? Create account', 16)}
+              </Pressable>
             )}
           </>
         );
@@ -1027,6 +1059,7 @@ function PracticeApp() {
         return (
           <>
             {header(undefined, 'reminders')}
+            {!!accountNotice && <View accessibilityLiveRegion="polite">{txt(accountNotice, 15)}</View>}
             {txt('Good ' + (currentHour < 12 ? 'morning' : currentHour < 18 ? 'afternoon' : 'evening'), 34)}
             {txt(
               currentHour < 12
@@ -1671,15 +1704,20 @@ function PracticeApp() {
                 )}
               </>,
             )}
-            {syncWarning && txt('Sync pending. Check your connection and database setup.', 14, false)}
+            {syncWarning && txt(syncWarning, 14, false)}
             {line('people-outline', 'Practice together', jump('social'))}
+            {phoneMember && line('person-outline', 'Link email', () => openEmail(true))}
             {linked ? (
               line('log-out-outline', 'Sign out', async () => {
                 try {
                   await saves.current;
-                  await phoneAuth.signOut();
+                  await emailAuth.signOut();
                   link(false);
-                  setState(createInitialState());
+                  setAccountNotice('');
+                  setPhoneMember(false);
+                  const guest = await momentsRepository.load();
+                  save({ ...defaults, ...guest.preferences });
+                  setState(guest);
                   go('intro');
                 } catch {
                   warn('Unable to sign out. Try again.');
@@ -1687,8 +1725,8 @@ function PracticeApp() {
               })
             ) : (
               <>
-                {line('person-outline', 'Create account', () => openPhone(true))}
-                {line('phone-portrait-outline', 'Sign in with phone', () => openPhone(false))}
+                {line('person-outline', 'Create account', () => openEmail(true))}
+                {line('person-outline', 'Sign in with email', () => openEmail(false))}
                 {line('log-out-outline', 'Return to welcome', jump('intro'))}
               </>
             )}

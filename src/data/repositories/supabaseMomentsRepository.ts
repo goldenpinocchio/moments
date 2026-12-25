@@ -1,138 +1,117 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { catalog } from '../../domain/achievements';
 import { hydrateLegacyState } from '../../domain/moments';
 import type { MomentsState } from '../../domain/types';
 import { createSupabaseClient } from '../../infrastructure/supabase/client';
-import { buildProgressionActivitySyncPayloads } from './progressionSync';
 import { createLocalMomentsRepository } from './localMomentsRepository';
 import type { MomentsRepository } from './momentsRepository';
 
-function isAnonymousUser(user: { is_anonymous?: boolean | null } | null | undefined) {
-  return Boolean(user?.is_anonymous);
-}
-
-async function ensureSupabaseUser(client: NonNullable<ReturnType<typeof createSupabaseClient>>) {
-  const { data: sessionData } = await client.auth.getSession();
-  if (sessionData.session?.user) return sessionData.session.user;
-
-  const { data, error } = await client.auth.signInAnonymously();
-  if (error || !data.user) return null;
-  return data.user;
-}
-
-export async function loadRemoteState(client: NonNullable<ReturnType<typeof createSupabaseClient>>) {
-  const user = await ensureSupabaseUser(client);
-  if (!user) return null;
-
-  const { data, error } = await client
-    .from('moments_state')
-    .select('state_json')
-    .eq('user_id', user.id)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data?.state_json) return null;
-
-  const state = hydrateLegacyState(data.state_json as MomentsState);
-  // Reconcile against the immutable server ledger when the migration is present.
-  const ledger = await client.from('moment_badges').select('badge,earned_at,amount').eq('user_id', user.id);
-  if (!ledger.error && ledger.data) {
-    const names = new Map(catalog.map((a) => [a.id, a.title]));
-    for (const row of ledger.data) {
-      if (!state.achievements.some((a) => a.id === row.badge))
-        state.achievements.push({
-          id: row.badge,
-          title: names.get(row.badge) ?? row.badge,
-          unlockedAt: row.earned_at,
-        });
-    }
-  }
-  return state;
-}
-
-async function saveRemoteState(
-  client: NonNullable<ReturnType<typeof createSupabaseClient>>,
-  state: MomentsState,
-) {
-  const user = await ensureSupabaseUser(client);
-  if (!user) return;
-
-  const authUser = user as {
-    id: string;
-    email?: string | null;
-    phone?: string | null;
-    app_metadata?: { provider?: string };
-    is_anonymous?: boolean | null;
-  };
-
-  const profilePayload = {
-    id: authUser.id,
-    display_name: state.userName || 'Guest',
-    provider: isAnonymousUser(authUser)
-      ? 'guest'
-      : authUser.phone
-        ? 'phone'
-        : (authUser.app_metadata?.provider ?? 'guest'),
-    timezone: state.timeZone || 'UTC',
-    is_guest: isAnonymousUser(authUser),
-    email: authUser.email ?? null,
-    phone: authUser.phone ?? null,
-    guest_source_id: isAnonymousUser(authUser) ? authUser.id : null,
-  };
-
-  const { error: profileError } = await client.from('profiles').upsert(profilePayload);
-  if (profileError) throw profileError;
-
-  for (const payload of buildProgressionActivitySyncPayloads(state)) {
-    const { error: activityError } = await client.rpc('record_progression_activity', {
-      p_activity_type: payload.activityType,
-      p_source_id: payload.sourceId,
-      p_validated_duration_minutes: payload.validatedDurationMinutes,
-    });
-    if (activityError) throw activityError;
-  }
-
-  const { error: stateError } = await client.from('moments_state').upsert({
-    user_id: authUser.id,
-    state_json: state,
-  });
-  if (stateError) throw stateError;
-  const { error: badgeError } = await client.rpc('evaluate_moments_badges', {
-    p_mode: state.badgeMode ?? null,
-    p_start: state.activeSessionId ?? null,
-    p_companion: state.companion ?? null,
-  });
-  if (badgeError) throw badgeError;
-}
+type Cache = { state: MomentsState; base?: string | null; pending: boolean };
+const guestKey = 'moments-state-v1';
+const keyFor = (id: string) => guestKey + ':' + id;
+const cacheKey = (id: string) => keyFor(id) + ':sync';
+const conflict = 'Newer progress exists on another device. Your changes are saved here separately.';
 
 export function createSupabaseMomentsRepository(): MomentsRepository | null {
   const client = createSupabaseClient();
   if (!client) return null;
+  let owner: string | undefined;
+  let base: string | null | undefined;
+  let pending = false;
+  let previous = '';
+  let lastEmail = '';
 
-  let unavailable: string | undefined;
-  const storage = async () => {
-    const current = (await client.auth.getSession()).data.session?.user;
-    const owner = current?.id;
-    return createLocalMomentsRepository(owner ? 'moments-state-v1:' + owner : 'moments-state-v1');
-  };
+  async function identity() {
+    const { data, error } = await client!.auth.getSession();
+    if (error) throw error;
+    return data.session?.user.id;
+  }
 
-  return {
-    mode: 'supabase',
-    async load() {
-      try {
-        const remote = await loadRemoteState(client);
-        if (remote) return remote;
-      } catch {
-        // Do not overwrite an unread remote profile with a blank fallback.
-        unavailable = (await client.auth.getSession()).data.session?.user.id;
+  async function load(expected?: string, transfer?: MomentsState) {
+    const id = await identity();
+    if (expected && id !== expected) throw Error('Session changed. Reopen Moments.');
+    if (!id) {
+      owner = undefined;
+      pending = false;
+      return createLocalMomentsRepository().load();
+    }
+    const raw = await AsyncStorage.getItem(cacheKey(id));
+    const cached: Cache | undefined = raw ? JSON.parse(raw) : undefined;
+    const fallback = cached?.state ?? await createLocalMomentsRepository(keyFor(id)).load();
+    let state = fallback;
+    let revision = cached?.base;
+    let dirty = cached?.pending ?? false;
+    try {
+      const { data, error } = await client!.from('moments_state')
+        .select('state_json,updated_at').eq('user_id', id).maybeSingle();
+      if (error) throw error;
+      if (!dirty) {
+        revision = data?.updated_at ?? null;
+        if (data) {
+          state = hydrateLegacyState(data.state_json);
+          const ledger = await client!.from('moment_badges').select('badge,earned_at').eq('user_id', id);
+          if (ledger.error) throw ledger.error;
+          for (const row of ledger.data) {
+            if (!state.achievements.some(a => a.id === row.badge)) {
+              state.achievements.push({ id: row.badge, unlockedAt: row.earned_at,
+                title: catalog.find(a => a.id === row.badge)?.title ?? row.badge });
+            }
+          }
+        } else if (transfer && !cached) {
+          state = transfer;
+          dirty = true;
+        }
       }
-      const local = await storage();
-      return local.load();
-    },
-    async save(state: MomentsState) {
-      const local = await storage();
-      await local.save(state);
-      const user = (await client.auth.getSession()).data.session?.user;
-      if (user && unavailable === user.id) throw Error('Reconnect before saving');
-      await saveRemoteState(client, state);
-    },
-  };
+    } catch {
+      if (expected && !cached && !transfer) throw Error('Reconnect and reopen Moments to load your account.');
+      revision = cached?.base;
+      state = transfer && !cached ? transfer : fallback;
+      dirty = cached?.pending ?? true;
+    }
+    if (await identity() !== id) throw Error('Session changed. Reopen Moments.');
+    await AsyncStorage.setItem(cacheKey(id), JSON.stringify({ state, base: revision, pending: dirty }));
+    if (transfer && state === transfer) {
+      // Keep the original guest snapshot as a recovery copy, outside the active guest slot.
+      await AsyncStorage.setItem(keyFor(id) + ':import', JSON.stringify(transfer));
+      await AsyncStorage.removeItem(guestKey);
+    }
+    owner = id;
+    base = revision;
+    pending = dirty;
+    lastEmail = (await client!.auth.getSession()).data.session?.user.email ?? '';
+    previous = dirty || !revision ? '' : fingerprint(state);
+    return hydrateLegacyState(state);
+  }
+
+  function fingerprint(state: MomentsState) {
+    return JSON.stringify({ ...state, currentTimeIso: undefined });
+  }
+
+  async function save(state: MomentsState) {
+    const id = await identity();
+    if (id !== owner) throw Error('Your session changed. Reopen Moments.');
+    if (!id) return createLocalMomentsRepository().save(state);
+    const signature = fingerprint(state);
+    const email = (await client!.auth.getSession()).data.session?.user.email ?? '';
+    if (!pending && signature === previous && email === lastEmail) return;
+    pending = true;
+    const key = cacheKey(id);
+    await AsyncStorage.setItem(key, JSON.stringify({ state, base, pending }));
+    if (base === undefined) {
+      const remote = await client!.from('moments_state').select('updated_at').eq('user_id', id).maybeSingle();
+      if (remote.error) throw remote.error;
+      if (remote.data) throw Error(conflict);
+      base = null;
+    }
+    const result = await client!.rpc('save_moments', { p_owner: id, p_base: base, p_state: state });
+    if (result.error?.code === 'PT409') throw Error(conflict);
+    if (result.error || !result.data) throw Error('Saved on this device. Cloud sync pending.');
+    base = result.data;
+    previous = signature;
+    lastEmail = email;
+    pending = false;
+    await AsyncStorage.setItem(key, JSON.stringify({ state, base, pending }));
+  }
+
+  return { mode: 'supabase', load, save };
 }

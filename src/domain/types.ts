@@ -78,6 +78,7 @@ export interface LifetimeStats {
 }
 
 export interface MomentsState {
+  preferences?: Record<string, unknown>;
   companion?: import('../../assets/companions/catalog').CompanionId;
   bannerId?:string;
   receipt?:import('./rewards').Receipt;
