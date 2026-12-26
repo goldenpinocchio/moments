@@ -15,7 +15,7 @@ import {
   type RewardCooldowns,
 } from './progression';
 import { levelFromXp, xpForBreath, xpForMeditation, xpForStreak } from './gamification';
-import { awardXp } from './rewardPipeline';
+import { awardXp, grantFreezes } from './rewardPipeline';
 import { dateKeyFor, localTimeZone, nowIso } from './time';
 import type { Achievement, BreathAttempt, DayActivity, MeditationSession, MomentMode, MomentsState } from './types';
 
@@ -273,6 +273,21 @@ export function resumeMeditation(state: MomentsState, sessionId: string) {
   return session;
 }
 
+// Date keys already represent the account's local day. Use UTC only for
+// calendar arithmetic so daylight saving cannot move a week boundary.
+function thirdMeditationDay(state: MomentsState, day: DayActivity) {
+  if (day.meditationCount !== 1) return false;
+  const sunday = new Date(day.dateKey + 'T00:00:00Z');
+  sunday.setUTCDate(sunday.getUTCDate() - sunday.getUTCDay());
+  const start = sunday.toISOString().slice(0, 10);
+  sunday.setUTCDate(sunday.getUTCDate() + 7);
+  const end = sunday.toISOString().slice(0, 10);
+  const dates = new Set(state.dayActivities
+    .filter(d => d.meditationCount > 0 && d.dateKey >= start && d.dateKey < end)
+    .map(d => d.dateKey));
+  return dates.size === 3;
+}
+
 export function finishMeditation(state: MomentsState, sessionId: string) {
   const session = state.meditationSessions.find((item) => item.id === sessionId);
   if (!session || session.state === 'completed') return session;
@@ -299,6 +314,11 @@ export function finishMeditation(state: MomentsState, sessionId: string) {
   state.lifetimeStats.meditationMinutes += minutes;
   state.totalMinutes += minutes;
   updateStreak(state, session.dateKey);
+
+  // The completion and source ID guards above also protect these milestones
+  // on retries. Count valid sessions even during an XP cooldown.
+  const fifth = state.lifetimeStats.meditationSessions % 5 === 0;
+  grantFreezes(state, Number(fifth) + Number(thirdMeditationDay(state, day)));
 
   const rewardDecision = buildRewardDecision(state, 'meditation', session.completedAt);
   const xp = rewardDecision.rewardEligible ? durationXp : 0;

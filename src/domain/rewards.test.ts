@@ -42,6 +42,7 @@ test('a level and two reveals survive refresh, with no additional practice award
   const done = finishPractice(s, false);
   expect(done.receipt?.stages.map((a) => (a.kind === 'friend' ? a.id : a.kind))).toEqual([
     'complete',
+    'streak',
     'level',
     'sol',
     'collection',
@@ -81,13 +82,13 @@ test('equip now preserves banner, includes first equip badge exactly once', () =
   const start = session();
   start.bannerId = 'lily';
   const done = finishPractice(start, false);
-  const reveal = advance(done, 0);
-  const equipped = advance(reveal, 1, true);
+  const reveal = advance(advance(done, 0), 1);
+  const equipped = advance(reveal, 2, true);
   expect(equipped.companion).toBe('sol');
   expect(equipped.bannerId).toBe('lily');
-  expect(equipped.receipt?.stages[2]).toMatchObject({kind: 'collection', id: 'sol'});
-  expect(equipped.receipt?.stages[3].kind).toBe('badges');
-  expect(advance(equipped, 2).xp).toBe(equipped.xp);
+  expect(equipped.receipt?.stages[3]).toMatchObject({kind: 'collection', id: 'sol'});
+  expect(equipped.receipt?.stages[4].kind).toBe('badges');
+  expect(advance(equipped, 3).xp).toBe(equipped.xp);
   expect(equip(equipped, 'sol').xp).toBe(done.xp + 22);
   expect(equip(equipped, 'piko')).toBe(equipped);
 });
@@ -96,22 +97,23 @@ test('equip now applies the unlocked banner without changing the companion or XP
   start.bannerId = 'lily';
   start.companion = 'lily';
   const done = finishPractice(start, false);
-  const collection = advance(advance(done, 0), 1);
-  expect(collection.receipt?.stages[2]).toMatchObject({ kind: 'collection', id: 'sol' });
-  expect(advance(collection, 2).bannerId).toBe('lily');
+  const collection = advance(advance(advance(done, 0), 1), 2);
+  expect(collection.receipt?.stages[3]).toMatchObject({ kind: 'collection', id: 'sol' });
+  expect(advance(collection, 3).bannerId).toBe('lily');
 
-  const equipped = advance(collection, 2, true);
+  const equipped = advance(collection, 3, true);
   const reopened = hydrateLegacyState(JSON.parse(JSON.stringify(equipped)));
   expect(currentBanner(reopened.bannerId, earned(reopened)).id).toBe('sol');
   expect(reopened.companion).toBe('lily');
   expect(reopened.xp).toBe(done.xp);
-  expect(advance(equipped, 2, true)).toBe(equipped);
+  expect(advance(equipped, 3, true)).toBe(equipped);
 
   const locked = { ...collection, achievements: start.achievements, lifetimeStats: start.lifetimeStats };
-  expect(advance(locked, 2, true).bannerId).toBe('lily');
+  expect(advance(locked, 3, true).bannerId).toBe('lily');
 });
 test('ordinary activity on cooldown skips irrelevant rewards', () => {
   const s = session();
+  s.streakDates = ['2026-12-23'];
   s.lifetimeStats.meditationSessions = 1;
   reconcile(s);
   s.sessionStart = baseline(s);
@@ -141,4 +143,23 @@ test('first gallery equip reveals the badge once and keeps the selected cover', 
   expect(done.bannerId).toBe('lily');
   expect(done.xp).toBe(22);
   expect(accountReveals(done, equip(done, 'lily'), true).receipt).toBeUndefined();
+});
+
+test('only the first practice each day celebrates a streak, including across a freeze', () => {
+  const first = finishPractice(createInitialState(), true);
+  expect(first.receipt?.stages[1]).toEqual({ kind: 'streak', day: '2026-12-23', count: 1 });
+  const again = finishPractice({ ...first, receipt: undefined }, true);
+  expect(again.receipt?.stages.some(stage => stage.kind === 'streak')).toBe(false);
+  vi.advanceTimersByTime(2 * 86400000);
+  const continued = finishPractice({ ...again, receipt: undefined }, true);
+  expect(continued.receipt?.stages[1]).toEqual({ kind: 'streak', day: '2026-12-25', count: 2 });
+  vi.advanceTimersByTime(5 * 86400000);
+  const restarted = finishPractice({ ...continued, receipt: undefined }, true);
+  expect(restarted.receipt?.stages[1]).toMatchObject({ kind: 'streak', count: 1 });
+});
+
+test('an early end does not earn a streak celebration', () => {
+  const s = session();
+  s.meditationSessions[0].startedAt = new Date().toISOString();
+  expect(finishPractice(s, false).receipt?.stages).toEqual([{ kind: 'complete' }]);
 });

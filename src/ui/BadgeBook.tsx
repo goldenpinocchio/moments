@@ -77,11 +77,11 @@ export function BadgeBook({won,back,dark,width,scrollTop}:{scrollTop:()=>void;wo
     </View>
   </>;
   return <>
-    <View style={{...center,minHeight:44}}>
+    <View style={{...center,minHeight:44,marginBottom:10}}>
       {label('Moments',24,ink)}
       <Pressable accessibilityRole="button" accessibilityLabel={chapter?'Back to Badge Book':'Back to Profile'} onPress={()=>chapter?openPage(-1):back()}
-        style={{...center,...shadow,position:'absolute',left:0,width:42,height:42,borderRadius:24,backgroundColor:paper}}>
-        <ChevronLeft color={ink}/>
+        style={{...center,...shadow,position:'absolute',left:0,width:44,height:44,borderRadius:24,backgroundColor:dark?'#37314df5':'#ffffffed'}}>
+        <ChevronLeft size={21} color={ink}/>
       </Pressable>
     </View>
     <View style={{...shadow,backgroundColor:'#582365',borderRadius:29,paddingBottom:7,marginBottom:15}}>

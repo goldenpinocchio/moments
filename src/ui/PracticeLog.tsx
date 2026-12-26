@@ -140,7 +140,7 @@ export function StreakCalendar({ state, ink, dark, today }: Props) {
         </View>)}
         <Text style={type(blue, 21*scale)}>{state.streakFreezeInventory}/3</Text>
       </View>
-      <Text style={type(ink, 14*scale, false)}>Level up to earn a Streak Freeze</Text>
+      <Text style={type(ink, 14*scale, false)}>Earn 1 per level, every 5 meditations, or on your 3rd meditation day each week (Sun–Sat).</Text>
     </LinearGradient>
   </>;
 }

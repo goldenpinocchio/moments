@@ -7,6 +7,7 @@ import { banners, canUse, type Banner } from './banners';
 import type { MomentsState } from './types';
 export type Stage =
   | { kind: 'complete' }
+  | { kind: 'streak'; day: string; count: number }
   | { kind: 'level'; before: number; after: number; xp: number }
   | { kind: 'friend'; id: CompanionId; duos?: string[] }
   | { kind: 'collection'; id: CompanionId; duos: string[] }
@@ -62,6 +63,11 @@ export function finishPractice(s: MomentsState, breath: boolean) {
   reconcile(next);
   next.activeScreen = 'home';
   next.sessionStart = undefined;
+  // Snapshot the earned day so a resumed receipt keeps its original week and count.
+  const stages: Stage[] = [{ kind: 'complete' }];
+  const day = next.lastCheckInDateKey;
+  if (day && next.streakDates.includes(day) && !s.streakDates.includes(day))
+    stages.push({ kind: 'streak', day, count: next.currentStreak });
   next.receipt = {
     source: breath ? next.breathAttempts[0].id : s.activeSessionId!,
     beforeXP: old.xp,
@@ -70,7 +76,7 @@ export function finishPractice(s: MomentsState, breath: boolean) {
     afterMinutes: next.totalMinutes,
     breath,
     index: 0,
-    stages: [{ kind: 'complete' }, ...additions(old, next)],
+    stages: [...stages, ...additions(old, next)],
   };
   return next;
 }

@@ -1,3 +1,5 @@
+import { Celebration } from './src/ui/Celebration';
+import { FreezeNotice } from './src/ui/FreezeNotice';
 import { DayMark, StreakSky, StreakCalendar, PracticeHistory } from './src/ui/PracticeLog';
 import { redeemCode } from './src/domain/codes';
 import { GlowButton } from './src/ui/GlowButton';
@@ -21,6 +23,7 @@ import { Box, makeTheme, Mascot, XP, icons, Reveal } from './src/ui/delight';
 import { ThemeProvider } from '@shopify/restyle';
 import { choices, type Chime } from './src/ui/chimes';
 import A, { FadeInDown, FadeIn, SlideInDown } from 'react-native-reanimated';
+import { rewardCue } from './src/ui/rewardCue';
 import { useSounds, useFinishChime } from './src/ui/sounds';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -37,8 +40,6 @@ import {
   TextInput,
   Switch,
   useWindowDimensions,
-  Vibration,
-  useColorScheme,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -91,12 +92,18 @@ const defaults = {
   enabled: false,
   time: '20:30',
   days: [0, 1, 2, 3, 4],
-  motion: false,
   lowPower: false,
-  haptic: true,
   sound: true,
   chime: 'Namaste' as Chime,
 };
+function readPreferences(stored: Record<string, unknown> = {}) {
+  const { motion, haptic, ...saved } = stored;
+  return {
+    ...defaults, ...saved,
+    appearance: saved.appearance === 'dark' ? 'dark' : 'light',
+    chime: choices.includes(saved.chime as Chime) ? saved.chime as Chime : defaults.chime,
+  };
+}
 const momentsRepository = createMomentsRepository();
 
 const tabs: { key: ScreenKey | 'companions'; label: string }[] = [
@@ -128,7 +135,8 @@ export default function App() {
 function PracticeApp() {
   const [fonts, fontError] = useFonts({ Nunito_700Bold, Nunito_900Black });
   const [syncWarning, setSyncWarning] = useState('');
-  const [linked, link] = useState(false);
+  const [accountId, setAccountId] = useState<string>();
+  const linked = !!accountId;
   const [signup, create] = useState(true);
   const [phoneMember, setPhoneMember] = useState(false);
   const [email, setEmail] = useState('');
@@ -138,6 +146,9 @@ function PracticeApp() {
   const saves = useRef(Promise.resolve());
   const [prefs, save] = useState(defaults);
   const sound = useSounds(prefs.sound);
+  // Let Continue play independently of the incoming streak or unlock cue.
+  const continueSound = useSounds(prefs.sound);
+  const breathCue = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playFinish = useFinishChime(prefs.sound);
   const [countIn, setCountIn] = useState(0);
   const [draft, setDraft] = useState(defaults);
@@ -158,6 +169,7 @@ function PracticeApp() {
     const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     if (viewport && !viewport.content.includes('viewport-fit=')) viewport.content += ', viewport-fit=cover';
   }, []);
+  const settingsOrigin = useRef<Page>('profile');
   const streakOrigin = useRef<Page>('home');
   const usableHeight = height - insets.top - insets.bottom;
   const compactHome = usableHeight < 735;
@@ -169,8 +181,7 @@ function PracticeApp() {
     if (page === 'home') measureHomeScene(Math.floor(height));
     setSceneVisible(true);
   }
-  const scheme = useColorScheme();
-  const dark = prefs.appearance === 'dark' || (scheme === 'dark' && prefs.appearance === 'system');
+  const dark = prefs.appearance === 'dark';
   const [state, setState] = useState<MomentsState>(() => createInitialState());
   const hasFart = state.achievements.some(a => a.id === 'fart-chime');
   const finishChime = prefs.chime === 'Fart' && !hasFart ? defaults.chime : prefs.chime;
@@ -180,7 +191,7 @@ function PracticeApp() {
   const [breathPhaseIndex, setBreathPhaseIndex] = useState(0);
   const [breathRunning, setBreathRunning] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
-  const still = reduceMotion || prefs.motion || prefs.lowPower;
+  const still = reduceMotion || prefs.lowPower;
   const scroll = useRef<ScrollView>(null);
   const breathScale = useRef(new Animated.Value(1)).current;
 
@@ -221,7 +232,7 @@ function PracticeApp() {
       .then((stored) => {
         if (!stored || !mounted) return;
         const data = JSON.parse(stored);
-        save({ ...defaults, ...data, chime: choices.includes(data.chime) ? data.chime : defaults.chime });
+        save(readPreferences(data));
       })
       .catch(() => {})
       .finally(() => {
@@ -244,9 +255,9 @@ function PracticeApp() {
       const user = await emailAuth.current();
       const member = !!user && !user.is_anonymous;
       if (cancelled) return;
-      link(member);
+      setAccountId(member ? user.id : undefined);
       setPhoneMember(!!user?.phone && !user.email);
-      if (loaded.preferences) save({ ...defaults, ...loaded.preferences });
+      if (loaded.preferences) save(readPreferences(loaded.preferences));
       unlock(loaded);
       setState(loaded);
       go(
@@ -288,6 +299,7 @@ function PracticeApp() {
   useEffect(() => {
     return () => {
       if (breathTimer.current) clearTimeout(breathTimer.current);
+      if (breathCue.current) clearTimeout(breathCue.current);
     };
   }, []);
 
@@ -399,11 +411,11 @@ function PracticeApp() {
       );
       setAccountNotice(signup && !account.fresh && !account.linked
         ? 'Signed in to your existing account. Your guest progress is separate on this device.' : '');
-      if (!account.linked) save({ ...defaults, ...loaded.preferences });
+      if (!account.linked) save(readPreferences(loaded.preferences));
       const next = { ...loaded, welcomed: true };
       unlock(next);
       setState(next);
-      link(true);
+      setAccountId(account.id);
       setPhoneMember(false);
       setEmail('');
       setCode('');
@@ -419,6 +431,7 @@ function PracticeApp() {
 
   function setScreen(p: Page) {
     if (busy) return;
+    if (p === 'reminders' || p === 'edit' || p === 'timezone') settingsOrigin.current = page;
     if (p === 'streak') streakOrigin.current = page;
     if (page === 'account' && p !== 'account') { setCode(''); setEmail(''); markSent(false); }
     if (page === 'chime') playFinish();
@@ -446,10 +459,14 @@ function PracticeApp() {
   function complete(breath: boolean) {
     const next = finishPractice(state, breath);
     if (!next.receipt) return;
-    if (breath || next.totalMinutes > state.totalMinutes) {
-      if (!breath && autoFinishCountdown) playFinish(finishChime);
+    if (breath) {
+      breathCue.current = setTimeout(() => {
+        breathCue.current = null;
+        sound('breath');
+      }, 500);
+    } else if (next.totalMinutes > state.totalMinutes) {
+      if (autoFinishCountdown) playFinish(finishChime);
       else sound('tap');
-      if (prefs.haptic) Vibration.vibrate(35);
     }
     setState(next);
     go('summary');
@@ -515,6 +532,8 @@ function PracticeApp() {
   const id = selected;
   // Preview the unlocked banner while the reward screen is open.
   const stage = page === 'summary' ? state.receipt?.stages[state.receipt.index] : undefined;
+  const celebrating = stage?.kind === 'streak' || (stage?.kind === 'complete' &&
+    state.receipt && (state.receipt.breath || state.receipt.afterMinutes > state.receipt.beforeMinutes));
   const preview = stage?.kind === 'collection' ? stage.id : undefined;
   const banner = currentBanner(preview ?? state.bannerId, available);
   const { accent, deep, background } = page === 'streak'
@@ -857,7 +876,7 @@ function PracticeApp() {
               <Flame size={24} color="#f16a28" fill="#ffbd36" />
               {txt(state.currentStreak, 18)}
             </Pressable>
-          ) : back && round('chevron-back', 'Back', jump(back), page === 'streak')}
+          ) : back && round('chevron-back', 'Back', jump(back), true)}
         </View>
         <View style={{ ...row, gap: 4 }}>
           {['home', 'profile', 'progress', 'streak', 'meditation', 'summary'].includes(page) && leaves(29)}
@@ -943,7 +962,7 @@ function PracticeApp() {
         style={{
           ...row,
           paddingHorizontal: 17,
-          minHeight: 49,
+          minHeight: page === 'settings' ? 47 : 49,
           borderBottomWidth: 1,
           borderColor: '#b3836024',
           backgroundColor: card,
@@ -965,10 +984,11 @@ function PracticeApp() {
     );
   }
   function heading(title: string, bell = false) {
+    const height = page === 'settings' ? 56 : 78;
     return (
-      <View style={{ ...row, height: 78 }}>
+      <View style={{ ...row, height }}>
         {txt(title, 31)}
-        <View style={{ ...center, flex: 1, height: 78, overflow: 'hidden' }}>
+        <View style={{ ...center, flex: 1, height, overflow: 'hidden' }}>
           <Gradient
             colors={[soft, accent]}
             style={{ position: 'absolute', width: 155, height: 107, borderRadius: 85, bottom: -64 }}
@@ -1297,7 +1317,7 @@ function PracticeApp() {
       case 'timezone':
         return (
           <>
-            {header('profile')}
+            {header(settingsOrigin.current)}
             {page === 'edit' ? (
               <View onLayout={trackScene} style={{ ...row, ...center, gap: 12, alignItems: 'flex-end' }}>
                 {leaves(38)}
@@ -1376,7 +1396,7 @@ function PracticeApp() {
                   go('summary');
                 } else {
                   sound('tap');
-                  setScreen('profile');
+                  setScreen(settingsOrigin.current);
                 }
               },
               'checkmark',
@@ -1584,6 +1604,30 @@ function PracticeApp() {
       case 'summary': {
         const r = state.receipt;
         if (!r) return btn('Home', jump('home'));
+        const onNext = (use = false) => {
+          if (breathCue.current) {
+            clearTimeout(breathCue.current);
+            breathCue.current = null;
+          }
+          if (!use) continueSound('tap');
+          playFinish();
+          const next = advance(state, r.index, use);
+          setState(next);
+          if (!next.receipt)
+            go(
+              r.source.startsWith('gallery-')
+                ? 'companions'
+                : r.source.startsWith('profile-')
+                  ? 'profile'
+                  : 'home',
+            );
+          else sound(rewardCue(next.receipt));
+        };
+        if (celebrating) return (
+          <Celebration key={r.source + '-' + r.index} state={state} id={id}
+            logo={leaves(29)} width={w} height={Math.min(920,usableHeight)}
+            ink={ink} dark={dark} still={still} onNext={() => onNext()} />
+        );
         return (
           <Rewards
             key={r.source + '-' + r.index}
@@ -1596,20 +1640,7 @@ function PracticeApp() {
             dark={dark}
             accent={accent}
             deep={deep}
-            onNext={(use) => {
-              playFinish();
-              const next = advance(state, r.index, use);
-              setState(next);
-              if (!next.receipt)
-                go(
-                  r.source.startsWith('gallery-')
-                    ? 'companions'
-                    : r.source.startsWith('profile-')
-                      ? 'profile'
-                      : 'home',
-                );
-              else sound('unlock');
-            }}
+            onNext={onNext}
           />
         );
       }
@@ -1655,41 +1686,44 @@ function PracticeApp() {
             {header('profile')}
             {heading('Settings')}
             {group(
-              'Appearance',
-              <View style={{ ...row, padding: 6, backgroundColor: card }}>
-                {(['light', 'dark', 'system'] as const).map((mode) => (
-                  <Pressable
-                    key={mode}
-                    accessibilityRole="button"
-                    accessibilityLabel={mode + ' mode'}
-                    accessibilityState={{ selected: prefs.appearance === mode }}
-                    onPress={() => appearance(mode)}
-                    style={{ ...row, flex: 1, gap: 4, justifyContent: 'center', minHeight: 44,
-                      borderRadius: 22, backgroundColor: prefs.appearance === mode ? soft : card }}
-                  >
-                    {mode === 'light' && <Sun size={18} color={ink} />}
-                    {mode === 'dark' && <Moon size={18} color={ink} />}
-                    {txt(mode[0].toUpperCase() + mode.slice(1), 15)}
-                  </Pressable>
-                ))}
-              </View>,
-            )}
-            {group(
               'Account',
               <>
-                {line('person-outline', 'Edit Nickname', jump('edit'))}
+                {linked ? (
+                  <View style={{ ...row, padding: 14, backgroundColor: card }}>
+                    {icon('person-outline', 23)}
+                    <View style={{ flex: 1 }}>
+                      {txt('Account ID', 17, true, ink, true)}
+                      <Text selectable style={{ color: ink, fontFamily: 'Nunito_700Bold', fontSize: 13 }}>
+                        {accountId}
+                      </Text>
+                    </View>
+                  </View>
+                ) : line('person-outline', 'Create account', () => openEmail(true))}
+                {phoneMember && line('person-outline', 'Link email', () => openEmail(true))}
+                {line('pencil', 'Edit Nickname', jump('edit'))}
                 {line('globe-outline', 'Time zone', jump('timezone'))}
-                {line('star', 'Enter Code', () => {
-                  setGiftCode('');
-                  setGiftMessage('');
-                  go('redeem');
-                })}
               </>,
             )}
             {group(
               'Preferences',
               <>
                 {line('calendar-outline', 'Reminders', jump('reminders'))}
+                <View style={{ ...row, paddingHorizontal: 14, paddingVertical: 6, backgroundColor: card,
+                  borderBottomWidth: 1, borderColor: '#b3836024', flexWrap: 'wrap' }}>
+                  {txt('Appearance', 17, true, ink, true)}
+                  <View style={{ ...row, gap: 2, borderRadius: 24, padding: 3, backgroundColor: soft }}>
+                    {(['light', 'dark'] as const).map((mode) => (
+                      <Pressable key={mode} accessibilityRole="button" accessibilityLabel={mode + ' mode'}
+                        accessibilityState={{ selected: prefs.appearance === mode }}
+                        onPress={() => appearance(mode)}
+                        style={{ ...row, gap: 4, paddingHorizontal: 9, minHeight: 40, borderRadius: 22,
+                          backgroundColor: prefs.appearance === mode ? card : 'transparent' }}>
+                        {mode === 'light' ? <Sun size={16} color={ink} /> : <Moon size={16} color={ink} />}
+                        {txt(mode === 'light' ? 'Light' : 'Dark', 15)}
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
                 <View style={{ ...row, padding: 14, backgroundColor: card }}>
                   <View style={{ flex: 1 }}>
                     {txt('Low Power Mode', 17, true, ink, true)}
@@ -1708,38 +1742,29 @@ function PracticeApp() {
                   () => save({ ...prefs, sound: !prefs.sound }),
                   prefs.sound ? 'On' : 'Off',
                 )}
-                {line(
-                  'phone-portrait-outline',
-                  'Haptics',
-                  () => save({ ...prefs, haptic: !prefs.haptic }),
-                  prefs.haptic ? 'On' : 'Off',
-                )}
               </>,
             )}
-            {group(
-              'Accessibility',
-              <>
-                {line(
-                  'walk-outline',
-                  'Reduce motion',
-                  () => save({ ...prefs, motion: !prefs.motion }),
-                  prefs.motion || reduceMotion ? 'On' : 'Off',
-                )}
-              </>,
-            )}
+            <View style={{ ...shadow, borderRadius: 20, backgroundColor: soft }}>
+              <View style={{ borderRadius: 20, overflow: 'hidden' }}>
+                {line('star', 'Enter Code', () => {
+                  setGiftCode('');
+                  setGiftMessage('');
+                  go('redeem');
+                })}
+              </View>
+            </View>
             {syncWarning && txt(syncWarning, 14, false)}
             {line('people-outline', 'Practice together', jump('social'))}
-            {phoneMember && line('person-outline', 'Link email', () => openEmail(true))}
             {linked ? (
               line('log-out-outline', 'Sign out', async () => {
                 try {
                   await saves.current;
                   await emailAuth.signOut();
-                  link(false);
+                  setAccountId(undefined);
                   setAccountNotice('');
                   setPhoneMember(false);
                   const guest = await momentsRepository.load();
-                  save({ ...defaults, ...guest.preferences });
+                  save(readPreferences(guest.preferences));
                   setState(guest);
                   go('intro');
                 } catch {
@@ -1747,11 +1772,7 @@ function PracticeApp() {
                 }
               })
             ) : (
-              <>
-                {line('person-outline', 'Create account', () => openEmail(true))}
-                {line('person-outline', 'Sign in with email', () => openEmail(false))}
-                {line('log-out-outline', 'Return to welcome', jump('intro'))}
-              </>
+              line('log-out-outline', 'Return to welcome screen', jump('intro'))
             )}
             {!!error && txt(error)}
           </>
@@ -1759,7 +1780,7 @@ function PracticeApp() {
       case 'reminders':
         return (
           <>
-            {header('profile')}
+            {header(settingsOrigin.current)}
             {heading('Reminders', true)}
             <View style={{ ...box, ...row }}>
               {icon('notifications-outline')}
@@ -1865,7 +1886,13 @@ function PracticeApp() {
             ...shadow,
           }}
         >
-          {page === 'streak' ? <StreakSky dark={dark} /> : <Atmosphere
+          {celebrating ? <>
+            <Image source={palette(stage?.kind === 'streak' ? currentBanner('cloud', ['cloud']) : banner).art}
+              resizeMode="cover" style={{ position:'absolute', width:'100%', height:'100%' }}/>
+            <Gradient colors={dark ? ['#201834aa','#21172bc9','#26193499'] : stage?.kind === 'streak'
+              ? ['#be9afa66','#ffe6ba99','#caa4ff66'] : ['#ffffff30','#fffce6aa','#ffffff20']}
+              style={{position:'absolute',inset:0}}/>
+          </> : page === 'streak' ? <StreakSky dark={dark} /> : <Atmosphere
             banner={banner}
             still={still}
             dark={dark}
@@ -1906,7 +1933,7 @@ function PracticeApp() {
               paddingHorizontal: page === 'streak' ? 13 : 20,
               paddingTop: page === 'streak' ? 6 : page === 'home' ? 8 : 16,
               paddingBottom: hide ? 16 + insets.bottom : page === 'edit' ? Math.round(hero * 0.53) : page === 'home' ? 10 : 16,
-              gap: page === 'streak' ? (usableHeight < 640 ? 5 : 9) : page === 'profile' ? 8 : page === 'companions' ? 5 : 12,
+              gap: page === 'streak' ? (usableHeight < 640 ? 5 : 9) : page === 'profile' || page === 'settings' ? 8 : page === 'companions' ? 5 : 12,
               justifyContent: hide
                 ? 'space-evenly'
                 : page === 'companions' || page === 'achievements' || page === 'history' || page === 'streak'
@@ -1968,6 +1995,10 @@ function PracticeApp() {
                 </Pressable>
               ))}
             </Box>
+          )}
+          {isHydrated && (
+            <FreezeNotice key={linked ? 'account' : 'guest'} grants={state.freezeGrants} deferred={!!celebrating}
+              inventory={state.streakFreezeInventory} top={insets.top + 10} dark={dark} still={still} />
           )}
         </Gradient>
       </SafeAreaView>

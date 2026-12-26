@@ -27,6 +27,7 @@ const mime = {
   '.woff2': 'font/woff2',
   '.mp3': 'audio/mpeg',
   '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
   '.json': 'application/json',
 };
 const server = createServer(async (req, res) => {

@@ -20,6 +20,14 @@ function uid(prefix: string) {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
 }
 
+// Only count freezes that fit. Full inventories never bank rewards for later.
+export function grantFreezes(state: MomentsState, requested: number) {
+  const room = getStreakFreezeCapacity(state.level) - state.streakFreezeInventory;
+  const gained = Math.max(0, Math.min(requested, room));
+  state.streakFreezeInventory += gained;
+  state.freezeGrants += gained;
+}
+
 export function awardXp(state: MomentsState, event: Omit<XpEvent, 'id' | 'createdAt'>) {
   const xpEvent: XpEvent = {
     id: uid('xp'),
@@ -31,11 +39,7 @@ export function awardXp(state: MomentsState, event: Omit<XpEvent, 'id' | 'create
   const before = levelFromXp(state.xp);
   state.xp += xpEvent.amount;
   state.level = levelFromXp(state.xp);
-  if (state.level > before) {
-    const gained = Math.min(state.level - before, getStreakFreezeCapacity(state.level) - state.streakFreezeInventory);
-    state.streakFreezeInventory += gained;
-    state.freezeGrants += gained;
-  }
+  if (state.level > before) grantFreezes(state, state.level - before);
   return xpEvent;
 }
 
