@@ -1,6 +1,8 @@
+import { ProfileOverview } from './src/ui/ProfileOverview';
+import { ProgressCards } from './src/ui/ProgressCards';
 import { Celebration } from './src/ui/Celebration';
 import { FreezeNotice } from './src/ui/FreezeNotice';
-import { DayMark, StreakSky, StreakCalendar, PracticeHistory } from './src/ui/PracticeLog';
+import { StreakSky, StreakCalendar, PracticeHistory } from './src/ui/PracticeLog';
 import { redeemCode } from './src/domain/codes';
 import { GlowButton } from './src/ui/GlowButton';
 import { Orbit } from './src/ui/RewardMotion';
@@ -21,7 +23,7 @@ import { catalog, reconcile as unlock, cooldown } from './src/domain/achievement
 import { digits, emailAuth, normalizeEmail } from './src/auth/email';
 import { Box, makeTheme, Mascot, XP, icons, Reveal } from './src/ui/delight';
 import { ThemeProvider } from '@shopify/restyle';
-import { choices, type Chime } from './src/ui/chimes';
+import { unlockedChimes, choices, type Chime } from './src/ui/chimes';
 import A, { FadeInDown, FadeIn, SlideInDown } from 'react-native-reanimated';
 import { rewardCue } from './src/ui/rewardCue';
 import { useSounds, useFinishChime } from './src/ui/sounds';
@@ -33,6 +35,7 @@ import {
   Image,
   Pressable,
   Platform,
+  AppState,
   type LayoutChangeEvent,
   ScrollView,
   Text,
@@ -134,7 +137,9 @@ export default function App() {
 }
 function PracticeApp() {
   const [fonts, fontError] = useFonts({ Nunito_700Bold, Nunito_900Black });
-  const [syncWarning, setSyncWarning] = useState('');
+  const [syncStatus, setSyncStatus] = useState('Checking…');
+  const switching = useRef(false);
+  const latest = useRef<{state: MomentsState; prefs: typeof defaults} | null>(null);
   const [accountId, setAccountId] = useState<string>();
   const linked = !!accountId;
   const [signup, create] = useState(true);
@@ -160,7 +165,6 @@ function PracticeApp() {
   const [notice, announce] = useState('');
   const [name, edit] = useState('');
   const [mode, setMode] = useState<MomentMode>('countdown');
-  const [showBanners, showGallery] = useState(false);
   const [error, warn] = useState('');
   const { height, width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -183,9 +187,8 @@ function PracticeApp() {
   }
   const dark = prefs.appearance === 'dark';
   const [state, setState] = useState<MomentsState>(() => createInitialState());
+  latest.current = {state, prefs};
   const hasFart = state.achievements.some(a => a.id === 'fart-chime');
-  const finishChime = prefs.chime === 'Fart' && !hasFart ? defaults.chime : prefs.chime;
-
   const [isHydrated, setIsHydrated] = useState(false);
   const [selectedCountdown, setSelectedCountdown] = useState<number>(5);
   const [breathPhaseIndex, setBreathPhaseIndex] = useState(0);
@@ -248,6 +251,7 @@ function PracticeApp() {
   }, [prefs, preferencesLoaded]);
 
   useEffect(() => {
+    if (!preferencesLoaded) return;
     let cancelled = false;
 
     (async () => {
@@ -277,24 +281,68 @@ function PracticeApp() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [preferencesLoaded]);
 
   useEffect(() => {
     if (!isHydrated || !preferencesLoaded) return;
-    const persist = () => {
-      saves.current = saves.current
-        .then(() => momentsRepository.save({ ...state, preferences: prefs, currentTimeIso: nowIso() }))
-        .then(() => setSyncWarning(''))
-        .catch(e => setSyncWarning(e instanceof Error ? e.message : 'Sync pending.'));
-    };
+    let cancelled = false;
+    let queued = false;
+    const current = () => !cancelled && !switching.current &&
+      latest.current?.state === state && latest.current.prefs === prefs;
+    function persist(poll = false) {
+      if (queued || switching.current || cancelled) return;
+      queued = true;
+      const snapshot = { ...state, preferences: prefs, currentTimeIso: nowIso() };
+      if (accountId && !poll) {
+        setSyncStatus('Syncing…');
+        void momentsRepository.stage?.(accountId, snapshot).catch(() => {
+          if (current()) setSyncStatus('Check device storage');
+        });
+      }
+      saves.current = saves.current.then(async () => {
+        if (!current()) return;
+        try {
+          if (momentsRepository.sync && linked) {
+            await momentsRepository.sync(snapshot, poll, next => {
+              if (!current() || breathTimer.current) return false;
+              setState(next);
+              save(readPreferences(next.preferences));
+              return true;
+            });
+          } else await momentsRepository.save(snapshot);
+          if (current()) setSyncStatus('Synced');
+        } catch {
+          if (current()) setSyncStatus(typeof navigator !== 'undefined' && !navigator.onLine
+            ? 'Offline · sync pending' : 'Sync pending · retrying');
+        }
+      }).finally(() => { queued = false; });
+    }
     persist();
-    const retry = setInterval(() => { if (syncWarning) persist(); }, 30000);
-    if (typeof window !== 'undefined') window.addEventListener('online', persist);
+    if (!linked) return () => { cancelled = true; };
+    const refresh = () => persist(true);
+    const offline = () => setSyncStatus('Offline · sync pending');
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) refresh();
+    }, 30000);
+    const activation = AppState.addEventListener('change', status => {
+      if (status === 'active') refresh();
+    });
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', refresh);
+      window.addEventListener('offline', offline);
+      window.addEventListener('focus', refresh);
+    }
     return () => {
-      clearInterval(retry);
-      if (typeof window !== 'undefined') window.removeEventListener('online', persist);
+      cancelled = true;
+      clearInterval(timer);
+      activation.remove();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', refresh);
+        window.removeEventListener('offline', offline);
+        window.removeEventListener('focus', refresh);
+      }
     };
-  }, [isHydrated, preferencesLoaded, state, prefs, syncWarning]);
+  }, [isHydrated, preferencesLoaded, state, prefs, accountId]);
 
   useEffect(() => {
     return () => {
@@ -317,15 +365,7 @@ function PracticeApp() {
         ? previous : next;
     });
   }, [isHydrated, todayKey]);
-  const todayActivity = state.dayActivities.find((item) => item.dateKey === todayKey);
-  const weekDates = useMemo(() => {
-    const today = new Date(todayKey + 'T12:00:00Z');
-    return Array.from({ length: 7 }, (_, index) => {
-      const date = new Date(today);
-      date.setUTCDate(today.getUTCDate() - (6 - index));
-      return date.toISOString().slice(0, 10);
-    });
-  }, [todayKey]);
+  const practicedToday = state.streakDates.includes(todayKey);
   const level = getLevelProgress(state.xp);
   const ring = useRef(new Animated.Value(0.69)).current;
   const moving = activeSession?.state === 'active';
@@ -376,8 +416,10 @@ function PracticeApp() {
     });
   }
   const resendSeconds = emailAuth.remaining();
+  const emailOrigin = useRef<Page>('intro');
   function openEmail(make: boolean) {
     if (busy) return;
+    if (page !== 'account') emailOrigin.current = page;
     create(make);
     setCode('');
     setEmail('');
@@ -420,7 +462,7 @@ function PracticeApp() {
       setEmail('');
       setCode('');
       markSent(false);
-      setSyncWarning('');
+      setSyncStatus('Checking…');
       go(next.receipt ? 'summary' : next.activeSessionId ? 'meditation' : 'home');
     } catch (e) {
       warn(e instanceof Error ? e.message : 'Please try again.');
@@ -449,9 +491,6 @@ function PracticeApp() {
     if (p === 'reminders') {
       const [hour, minute] = prefs.time.split(':');
       setDraft({ ...prefs, time: hour + ':' + String(Math.floor(+minute / 15) * 15).padStart(2, '0') });
-    }
-    if (p === 'companions') {
-      showGallery(false);
     }
     if (p === 'home' && !state.welcomed) setState({ ...state, welcomed: true });
     go(p);
@@ -528,6 +567,8 @@ function PracticeApp() {
   }, [autoFinishCountdown]);
 
   const available = useMemo(() => earned(state), [state]);
+  const finishChoices = unlockedChimes(available, hasFart, !!state.unlocked70K);
+  const finishChime = finishChoices.includes(prefs.chime) ? prefs.chime : defaults.chime;
   const selected = state.companion && available.includes(state.companion) ? state.companion : 'lily';
   const id = selected;
   // Preview the unlocked banner while the reward screen is open.
@@ -873,7 +914,7 @@ function PracticeApp() {
           {page === 'home' ? (
             <Pressable accessibilityRole="button" accessibilityLabel="View streak" onPress={jump('streak')}
               style={{ ...row, justifyContent: 'flex-start', gap: 2, height: 44 }}>
-              <Flame size={24} color="#f16a28" fill="#ffbd36" />
+              <Flame size={24} color={practicedToday ? '#f16a28' : '#727681'} fill={practicedToday ? '#ffbd36' : '#bfc4ca'} />
               {txt(state.currentStreak, 18)}
             </Pressable>
           ) : back && round('chevron-back', 'Back', jump(back), true)}
@@ -890,66 +931,6 @@ function PracticeApp() {
               jump(right),
             )}
         </View>
-      </View>
-    );
-  }
-  function meter(big = false) {
-    return (
-      <View style={{ gap: 6 }}>
-        <View style={row}>
-          {txt('Level ' + level.level, big ? 28 : 19)}
-          {txt(
-            level.isMaxLevel
-              ? 'Max level'
-              : Math.floor(level.xpIntoLevel) +
-                  '/' +
-                  Math.ceil(level.nextLevelXp - level.currentLevelXp) +
-                  ' XP',
-            15,
-            false,
-          )}
-        </View>
-        <View
-          accessibilityRole="progressbar"
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(level.progressPercent) }}
-          style={{
-            height: big ? 21 : 15,
-            backgroundColor: dark ? '#312840' : '#ecdfd3',
-            borderRadius: 20,
-            overflow: 'hidden',
-          }}
-        >
-          <XP percent={level.progressPercent} still={still} accent={accent} deep={deep} />
-        </View>
-      </View>
-    );
-  }
-  const stats = state.lifetimeStats;
-  function totals(full = false) {
-    return (
-      <View style={row}>
-        {[full ? stats.meditationMinutes : todayActivity?.meditationMinutes ?? 0, stats.meditationSessions, stats.checkIns].map((v, i) => (
-          <View
-            key={i}
-            style={{
-              flex: 1,
-              ...center,
-              gap: 2,
-              paddingVertical: full ? 13 : 0,
-              borderRadius: full ? 22 : 0,
-              backgroundColor: full ? [soft, peach, dark ? card : '#ebeff5'][i] : undefined,
-              borderLeftWidth: !full && i ? 1 : 0,
-              borderColor: '#b3968845',
-            }}
-          >
-            {full &&
-              (i === 1
-                ? avatar(id, 28, 'meditating')
-                : icon((['time-outline', 'flower-outline', 'cloudy-outline'] as const)[i], 28))}
-            {txt(v, full ? 23 : 21)}
-            {txt((full ? ['minutes', 'sessions', 'breaths'] : ['minutes today', 'sessions', 'total breaths'])[i], full ? 15 : w < 380 ? 11 : 13, false)}
-          </View>
-        ))}
       </View>
     );
   }
@@ -1032,15 +1013,6 @@ function PracticeApp() {
     return (
       <View onLayout={home || page === 'meditation' ? undefined : trackScene}
         style={{ alignItems: 'center', marginHorizontal: home ? 0 : -20, overflow: home ? 'visible' : 'hidden' }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={companions[id].name + ' · ' + banner.name + ' · Change banner'}
-          onPress={() => {
-            setScreen('companions');
-            showGallery(true);
-          }}
-          style={{ position: 'absolute', inset: 0 }}
-        />
         <Panorama banner={banner} visitor={id} width={size} still={still} transparent
           playArea={home ? homeSceneHeight : size / 3} paused={!sceneVisible} />
       </View>
@@ -1058,16 +1030,17 @@ function PracticeApp() {
           <>
             {txt('Moments', 49)}
             {txt('Find your companion', 21, false)}
-            {scene('solo', hero * 1.29)}
-            {txt('Make time\nfor you', 43)}
+            {scene('solo', hero * (usableHeight < 660 ? 0.94 : 1.29))}
+            {txt('Make time\nfor you', usableHeight < 660 ? 32 : 43)}
             {btn('Continue as Guest', () => setScreen('home'))}
             {btn('Create account', () => openEmail(true), 'person-outline', true, true)}
+            {btn('Sign in', () => openEmail(false), 'lock-open-outline', true, true)}
           </>
         );
       case 'account':
         return (
           <>
-            {header(state.welcomed || linked ? 'settings' : 'intro')}
+            {header(emailOrigin.current)}
             {scene('duo', hero * 0.73)}
             {txt(sent ? 'Check your email' : phoneMember ? 'Link email' : signup ? 'Create account' : 'Sign in', 30)}
             {txt(sent ? 'Enter the six-digit code sent to ' + email
@@ -1146,20 +1119,13 @@ function PracticeApp() {
               {btn('Start meditation', () => setScreen('meditation'), 'play')}
               {timerHint(state.rewardCooldowns.meditationLastAwardedAt)}
             </View>
-            <Pressable accessibilityRole="button" onPress={jump('progress')} style={{ ...box, padding: compactHome ? 10 : 16 }}>
-              <View style={row}>
-                {icon('ribbon', 42, dark ? accent : deep)}
-                <View style={{ flex: 1 }}>{meter()}</View>
-              </View>
-              {totals()}
-            </Pressable>
           </>
         );
       case 'profile':
         return (
           <>
             {header(undefined, 'settings')}
-            {landscape(1.48)}
+            {landscape(usableHeight < 700 ? 1.05 : 1.48)}
             <View style={{ gap: 5, alignItems: 'center', marginTop: -9 }}>
               <View style={{ ...row, ...center, gap: 6, paddingLeft: w > 350 ? 42 : 0 }}>
                 <Text
@@ -1186,67 +1152,10 @@ function PracticeApp() {
                   <Pencil color={ink} size={18} strokeWidth={2.6} />
                 </Pressable>
               </View>
-              <View
-                style={{
-                  ...shadow,
-                  borderRadius: 22,
-                  paddingVertical: 4,
-                  paddingHorizontal: 25,
-                  backgroundColor: soft,
-                }}
-              >
-                {txt('Level ' + level.level, 18)}
-              </View>
             </View>
-            <View style={{ gap: 3, paddingHorizontal: 16 }}>
-              <View style={{ alignSelf: 'flex-end' }}>
-                {txt(
-                  level.isMaxLevel
-                    ? 'Max level'
-                    : Math.floor(level.xpIntoLevel) +
-                        '/' +
-                        Math.ceil(level.nextLevelXp - level.currentLevelXp) +
-                        ' XP',
-                  14,
-                )}
-              </View>
-              <View style={{ borderRadius: 20, height: 15, backgroundColor: dark ? card : '#ebddd2' }}>
-                <XP percent={level.progressPercent} still={still} accent={accent} deep={deep} />
-              </View>
-            </View>
-            <View style={{ ...row, gap: 6 }}>
-              {[stats.meditationMinutes, stats.meditationSessions, state.currentStreak].map((n, i) => (
-                <Pressable
-                  disabled={i !== 2}
-                  accessibilityRole={i === 2 ? 'button' : undefined}
-                  accessibilityLabel={i === 2 ? 'View streak' : undefined}
-                  onPress={jump('streak')}
-                  key={i}
-                  style={{
-                    ...shadow,
-                    ...center,
-                    borderWidth: 1,
-                    borderColor: '#ffffff66',
-                    flex: 1,
-                    gap: 2,
-                    backgroundColor: i === 2 && !dark ? '#ffecd7' : peach,
-                    paddingVertical: 9,
-                    borderRadius: 18,
-                  }}
-                >
-                  {i === 2 ? (
-                    <Flame fill="#ffb656" color="#ed8843" size={26} />
-                  ) : (
-                    icon(i === 0 ? 'flower-outline' : 'calendar-outline', 23)
-                  )}
-                  <View>
-                    {txt(n, 21)}
-                    {txt(['minutes', 'sessions', 'day streak'][i], 13)}
-                  </View>
-                </Pressable>
-              ))}
-            </View>
-            <View style={{ ...box, padding: 12 }}>
+            <ProfileOverview streak={state.currentStreak} minutes={state.lifetimeStats.meditationMinutes}
+              level={level.level} xp={state.xp} dark={dark} width={w - 40} compact={usableHeight < 670} />
+            <View style={{ ...box, padding: usableHeight < 630 ? 8 : 12 }}>
               <View style={row}>
                 <MountainSnow color={ink} size={32} />
                 <View style={{ flex: 1 }}>
@@ -1289,7 +1198,6 @@ function PracticeApp() {
               ink={ink}
               card={card}
               soft={soft}
-              startBanners={showBanners}
               onBanner={(b) => {
                 const next = equipBanner(state, b);
                 if (next !== state) {
@@ -1411,38 +1319,8 @@ function PracticeApp() {
           <>
             {header()}
             {landscape(1.15)}
-            <View style={{ ...box, backgroundColor: soft }}>{meter(true)}</View>
-            <Pressable style={{ ...box, backgroundColor: peach }} accessibilityRole="button" accessibilityLabel="View streak" onPress={jump('streak')}>
-              <View style={row}>
-                {icon('flame', 29, '#f09252')}
-                <View style={{ flex: 1 }}>
-                  {txt(state.currentStreak + '-day streak', 21, true, ink, true)}
-                </View>
-                {icon('chevron-forward', 18)}
-              </View>
-              <View style={row}>
-                {weekDates.map((d) => {
-                  const checked = state.streakDates.includes(d);
-                  return (
-                    <View key={d} style={{ ...center, gap: 6 }}>
-                      {txt(days[(new Date(d + 'T12:00Z').getUTCDay() + 6) % 7], 13)}
-                      <View
-                        style={{
-                          ...center,
-                          borderRadius: 18,
-                          width: 29,
-                          height: 29,
-                          backgroundColor: checked ? '#ffb44d55' : card,
-                        }}
-                      >
-                        <DayMark state={state} date={d} size={27} />
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            </Pressable>
-            {totals(true)}
+            <ProgressCards state={state} today={todayKey} dark={dark} width={w - 40}
+              still={still} onStreak={jump('streak')} />
             {txt('Recent session', 21, true, ink, true)}
             <View style={{ ...shadow, borderRadius: 19, overflow: 'hidden' }}>
               {line(
@@ -1524,7 +1402,7 @@ function PracticeApp() {
             )}
             {group(
               'At the end of your countdown',
-              choices.filter(name => name !== 'Fart' || hasFart).map((name) => (
+              finishChoices.map((name) => (
                 <Pressable
                   key={name}
                   accessibilityRole="radio"
@@ -1702,6 +1580,15 @@ function PracticeApp() {
                 {phoneMember && line('person-outline', 'Link email', () => openEmail(true))}
                 {line('pencil', 'Edit Nickname', jump('edit'))}
                 {line('globe-outline', 'Time zone', jump('timezone'))}
+                <View style={{ ...row, paddingHorizontal: 17, minHeight: 49, backgroundColor: card }}>
+                  {icon('ribbon', 23)}
+                  {txt('XP sync', 17, true, ink, true)}
+                  <View accessibilityLiveRegion="polite" style={{ flex: 1, alignItems: 'flex-end' }}>
+                    {txt(linked ? syncStatus : 'Guest · this device', 14, false)}
+                  </View>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor:
+                    !linked ? '#92949c' : syncStatus === 'Synced' ? '#25ac68' : '#e2a330' }} />
+                </View>
               </>,
             )}
             {group(
@@ -1753,12 +1640,16 @@ function PracticeApp() {
                 })}
               </View>
             </View>
-            {syncWarning && txt(syncWarning, 14, false)}
             {line('people-outline', 'Practice together', jump('social'))}
             {linked ? (
               line('log-out-outline', 'Sign out', async () => {
+                if (switching.current || !accountId) return;
+                switching.current = true;
+                wait(true);
                 try {
                   await saves.current;
+                  const current = latest.current!;
+                  await momentsRepository.checkpoint?.(accountId, { ...current.state, preferences: current.prefs });
                   await emailAuth.signOut();
                   setAccountId(undefined);
                   setAccountNotice('');
@@ -1768,7 +1659,10 @@ function PracticeApp() {
                   setState(guest);
                   go('intro');
                 } catch {
-                  warn('Unable to sign out. Try again.');
+                  warn('Could not safely finish signing out. Check storage and connection, then try again.');
+                } finally {
+                  switching.current = false;
+                  wait(false);
                 }
               })
             ) : (
@@ -1932,8 +1826,8 @@ function PracticeApp() {
               flexGrow: 1,
               paddingHorizontal: page === 'streak' ? 13 : 20,
               paddingTop: page === 'streak' ? 6 : page === 'home' ? 8 : 16,
-              paddingBottom: hide ? 16 + insets.bottom : page === 'edit' ? Math.round(hero * 0.53) : page === 'home' ? 10 : 16,
-              gap: page === 'streak' ? (usableHeight < 640 ? 5 : 9) : page === 'profile' || page === 'settings' ? 8 : page === 'companions' ? 5 : 12,
+              paddingBottom: hide ? 16 + insets.bottom : page === 'edit' ? Math.round(hero * 0.53) : page === 'home' ? (compactHome ? 18 : 42) : 16,
+              gap: page === 'streak' ? (usableHeight < 640 ? 5 : 9) : page === 'profile' && usableHeight < 630 ? 4 : page === 'profile' || page === 'settings' ? 8 : page === 'companions' ? 5 : 12,
               justifyContent: hide
                 ? 'space-evenly'
                 : page === 'companions' || page === 'achievements' || page === 'history' || page === 'streak'

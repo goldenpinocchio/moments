@@ -1,3 +1,4 @@
+import { matchingChime } from './chimes';
 import { GlowButton } from './GlowButton';
 import { Pop } from './RewardMotion';
 import React, { useState, useEffect } from 'react';
@@ -281,6 +282,11 @@ export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep
           <View style={{ ...card, alignItems: 'center', gap: compact ? 5 : 12, padding: compact ? 9 : 14 }}>
             <Image source={scenery[b.id]} resizeMode="cover" style={{ width: '100%', height: previewHeight, borderRadius: 16 }} />
             {label(b.name, 23)}
+            {matchingChime(stage.id) && (
+              <View style={{ backgroundColor: dark ? '#45325d' : '#ffefc5', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 5 }}>
+                {label('♫  ' + companions[stage.id].name + ' chime unlocked!', 16)}
+              </View>
+            )}
             <View style={{ ...row, justifyContent: 'center' }}>
               {[palette(b).deep, palette(b).accent, palette(b).background].map((color, i) => (
                 <View key={i} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: color,

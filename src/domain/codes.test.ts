@@ -44,3 +44,18 @@ test('beans unlocks one hidden finish chime badge across reloads', () => {
   expect(saved.xp).toBe(s.xp);
   expect(earned(saved)).toEqual(earned(s));
 });
+
+test('70K survives reload without a badge, extra screen or duplicate reward', () => {
+  const s = createInitialState();
+  const next = redeemCode(s, ' 70k ').next!;
+  expect(next).toEqual({ ...s, unlocked70K: true });
+  const saved = hydrateLegacyState(JSON.parse(JSON.stringify(next)));
+  expect(saved.unlocked70K).toBe(true);
+  expect(redeemCode(saved, '70K').next).toBeUndefined();
+});
+
+test('Stay High and Stay Hi share one companion unlock', () => {
+  const s = redeemCode(createInitialState(), 'stay high').next!;
+  expect(earned(s)).toContain('hi5fan');
+  expect(redeemCode(s, 'stay hi').next).toBeUndefined();
+});

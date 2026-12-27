@@ -78,6 +78,7 @@ export interface LifetimeStats {
 }
 
 export interface MomentsState {
+  changedAt?: Record<string, number>;
   preferences?: Record<string, unknown>;
   companion?: import('../../assets/companions/catalog').CompanionId;
   bannerId?:string;
@@ -103,6 +104,7 @@ export interface MomentsState {
   longestStreak: number;
   streakFreezeInventory: number;
   freezeGrants: number;
+  unlocked70K?: boolean;
   frozenDates: string[];
   streakCompanions: Record<string, import('../../assets/companions/catalog').CompanionId>;
   lastCheckInDateKey?: string;

@@ -66,9 +66,6 @@ export function StreakCalendar({ state, ink, dark, today }: Props) {
   const prefix = month.toISOString().slice(0,7);
   const start = month.getUTCDay();
   const length = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth()+1, 0)).getUTCDate();
-  const count = (dates: string[]) => dates.filter(date => date.startsWith(prefix)).length;
-  const practicedDays = count(state.streakDates);
-  const used = count(state.frozenDates);
   const orange = dark ? '#ffc36b' : '#b44d19';
   const blue = dark ? '#96dbff' : '#1969a1';
   const weeks = Math.ceil((start + length) / 7);
@@ -84,7 +81,7 @@ export function StreakCalendar({ state, ink, dark, today }: Props) {
           <Text adjustsFontSizeToFit numberOfLines={1} style={{ ...type(orange, state.currentStreak > 99 ? 32*scale : 48*scale), flexShrink: 1 }}>{state.currentStreak}</Text>
           <Text style={type(ink, 25*scale)}>day streak</Text>
         </View>
-        <Text style={type(ink, 16*scale, false)}>Personal best · {state.longestStreak} {state.longestStreak === 1 ? 'day' : 'days'}</Text>
+        <Text style={type(ink, 16*scale, false)}>{dates.size} {dates.size === 1 ? 'day' : 'days'} practiced</Text>
       </View>
     </LinearGradient>
     <LinearGradient colors={dark ? ['#483462','#322345','#49345f'] : ['#e4caff','#fff2ff','#fbeaff','#efd9ff']}
@@ -98,10 +95,6 @@ export function StreakCalendar({ state, ink, dark, today }: Props) {
         <Pressable accessibilityRole="button" accessibilityLabel="Next month" disabled={!offset} onPress={() => setOffset(offset+1)} style={{ ...center, opacity: offset ? 1 : 0.3, width: 40, height: 40 }}>
           <ChevronRight color={ink} />
         </Pressable>
-      </View>
-      <View style={{ ...row, justifyContent: 'space-between' }}>
-        <Text style={type(orange, 16*scale)}>{practicedDays} {practicedDays === 1 ? 'day' : 'days'} practiced</Text>
-        <Text style={type(blue, 16*scale)}>{used} {used === 1 ? 'freeze' : 'freezes'} used</Text>
       </View>
       <View style={{ flexDirection: 'row', marginTop: small ? 4 : 10 }}>
         {['Su','Mo','Tu','We','Th','Fr','Sa'].map(day =>

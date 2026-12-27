@@ -28,7 +28,6 @@ export function Gallery({
   onBanner,
   onEquip,
   scrollTop,
-  startBanners,
 }: {
   onLayout: (event: LayoutChangeEvent) => void;
   paused: boolean;
@@ -43,9 +42,8 @@ export function Gallery({
   onBanner: (b: Banner) => void;
   onEquip: (id: CompanionId) => void;
   scrollTop: () => void;
-  startBanners: boolean;
 }) {
-  const [mode, setMode] = useState(startBanners ? 'Banners' : 'Companions');
+  const [mode, setMode] = useState('Companions');
 
   const [focus, select] = useState<Banner>();
   const gallery = mode === 'Banners';

@@ -12,6 +12,10 @@ export const reserved = [...new Set(offers.flatMap(o => o.ids))].filter(id => !O
 
 export function redeemCode(state: MomentsState, text: string, catalog = offers) {
   const code = text.trim().toUpperCase();
+  if (code === '70K') {
+    if (state.unlocked70K) return { message: '70K is already in your finish chimes.' };
+    return { next: { ...state, unlocked70K: true }, message: '70K chime unlocked! Choose it under Meditate → Finish chime.' };
+  }
   if (code === 'BEANS') {
     const { id, title } = awards.find(a => a.id === 'fart-chime')!;
     if (state.achievements.some(a => a.id === id)) return { message: 'Fart is already in your finish chimes.' };
@@ -21,7 +25,7 @@ export function redeemCode(state: MomentsState, text: string, catalog = offers) 
       message: 'A Little Wind badge earned! Choose Fart under Meditate → Finish chime.',
     };
   }
-  const offer = catalog.find(o => o.code === code);
+  const offer = catalog.find(o => o.code === (code === 'STAY HIGH' ? 'STAY HI' : code));
   if (!code || !offer) return { message: 'Code not recognized. Check the spelling and try again.' };
   const entries = Object.entries(rules);
   const grants = offer.ids.map(id => entries.find(([key]) => key === id));
