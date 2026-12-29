@@ -14,6 +14,7 @@ export const chimes = {
   Hi5Fan: require('../../assets/chimes/hi-5-fan.mp3'),
   Luna: require('../../assets/chimes/luna.mp3'),
   Mochi: require('../../assets/chimes/mochi.mp3'),
+  Pebble: require('../../assets/chimes/pebble.mp3'),
   Piko: require('../../assets/chimes/piko.mp3'),
   Sol: require('../../assets/chimes/sol.mp3'),
   Sprout: require('../../assets/chimes/sprout.mp3'),
