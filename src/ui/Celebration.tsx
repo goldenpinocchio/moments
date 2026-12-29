@@ -275,7 +275,8 @@ export function Celebration({ state, id, still, dark, ink, width, height, logo, 
                 new Date(today.getTime() + (i - index - 1) * 86400000).toISOString().slice(0, 10),
               );
             return (
-              <View key={key} style={{ flex: 1, alignItems: 'center', gap: 9 * size }}>
+              // Each connector extends left, so the previous day's portrait must paint above it.
+              <View key={key} style={{ flex: 1, zIndex: 7 - i, alignItems: 'center', gap: 9 * size }}>
                 <Text style={type(14 * size, current ? (dark ? '#ffc569' : '#ae4307') : ink)}>{label}</Text>
                 {joined && (
                   <Animated.View

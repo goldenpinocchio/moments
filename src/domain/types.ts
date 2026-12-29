@@ -78,6 +78,7 @@ export interface LifetimeStats {
 }
 
 export interface MomentsState {
+  activeMilestoneId?: string;
   changedAt?: Record<string, number>;
   preferences?: Record<string, unknown>;
   companion?: import('../../assets/companions/catalog').CompanionId;

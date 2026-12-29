@@ -71,24 +71,29 @@ export function StreakCalendar({ state, ink, dark, today }: Props) {
   const weeks = Math.ceil((start + length) / 7);
   const key = (day: number) => prefix + '-' + String(day).padStart(2,'0');
   const dates = new Set(state.streakDates);
+  const practiced = [...dates].filter(date => date.startsWith(prefix + '-')).length;
   return <>
     <LinearGradient colors={dark ? ['#643549','#422940'] : ['#fff1e8','#ffdecb']}
       style={{ ...surface, ...row, justifyContent: 'center' }}>
       <Clouds stars={false} />
       <SvgXml xml={fire} width={88*scale} height={88*scale} />
-      <View style={{ flexShrink: 1 }}>
-        <View style={{ ...row, alignItems: 'baseline' }}>
-          <Text adjustsFontSizeToFit numberOfLines={1} style={{ ...type(orange, state.currentStreak > 99 ? 32*scale : 48*scale), flexShrink: 1 }}>{state.currentStreak}</Text>
-          <Text style={type(ink, 25*scale)}>day streak</Text>
-        </View>
-        <Text style={type(ink, 16*scale, false)}>{dates.size} {dates.size === 1 ? 'day' : 'days'} practiced</Text>
+      <View style={{ ...row, flexShrink: 1, alignItems: 'baseline' }}>
+        <Text adjustsFontSizeToFit numberOfLines={1} style={{ ...type(orange, 62*scale), flexShrink: 1 }}>{state.currentStreak}</Text>
+        <Text style={type(ink, 28*scale)}>day streak</Text>
       </View>
     </LinearGradient>
     <LinearGradient colors={dark ? ['#483462','#322345','#49345f'] : ['#e4caff','#fff2ff','#fbeaff','#efd9ff']}
-      style={{ ...surface, flexGrow: 1, paddingTop: small ? 10 : 23, paddingBottom: small ? 10 : 26 }}>
+      style={{ ...surface, flexGrow: 1, paddingTop: small ? 6 : 16, paddingBottom: small ? 6 : 20 }}>
       <Clouds top stars={!small} /><Clouds stars={!small} />
       <View style={row}>
-        <Text style={{ ...type(ink, 24*scale), flex: 1 }}>{month.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</Text>
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={type(ink, 24*scale)}>
+            {month.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}
+          </Text>
+          <Text accessibilityLiveRegion="polite" style={type(ink, 15*scale)}>
+            {practiced} {practiced === 1 ? 'day' : 'days'} practiced
+          </Text>
+        </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => setOffset(offset-1)} style={{ ...center, width: 40, height: 40 }}>
           <ChevronLeft color={ink} />
         </Pressable>
@@ -138,7 +143,7 @@ export function StreakCalendar({ state, ink, dark, today }: Props) {
   </>;
 }
 
-function groupDays(state: MomentsState) {
+export function groupDays(state: MomentsState) {
   const groups = new Map<string, MomentsState['activityRecords']>();
   const dates = new Map([...state.meditationSessions, ...state.breathAttempts].map(a => [a.id,a.dateKey]));
   for (const activity of state.activityRecords) {

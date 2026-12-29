@@ -21,13 +21,15 @@ export const rules = {
   hi5fan: ["Hi5Fan","Discover Hi5Fan with a special code in Settings.","code",1],
 } as const satisfies Record<CompanionId, readonly [string, string, string, number]>;
 
-export function earned(state: MomentsState) {
+export const referralSessions = 50;
+
+export function companionMetrics(state: MomentsState) {
   const hour = new Intl.DateTimeFormat('en-GB', {
     hour: '2-digit',
     hourCycle: 'h23',
     timeZone: state.timeZone,
   });
-  const metrics = {
+  return {
     default: 1,
     code: 0, // Only a saved companion grant unlocks these.
     nickname: Number(!!state.nicknameUpdated || (!!state.userName.trim() && state.userName !== 'Guest')),
@@ -37,13 +39,16 @@ export function earned(state: MomentsState) {
     minutes: state.lifetimeStats.meditationMinutes,
     streak: meditationRun(state),
     referral: Number(
-      state.lifetimeStats.meditationSessions >= 50 ||
+      state.lifetimeStats.meditationSessions >= referralSessions ||
         state.achievements.some((a) => a.id === 'referral-confirmed'),
     ),
     evenings: state.activityRecords.filter(
       (a) => a.activityType === 'meditation' && Number(hour.format(new Date(a.completedAt))) >= 20,
     ).length,
   };
+}
+
+export function earned(state: MomentsState, metrics = companionMetrics(state)) {
   return (Object.keys(rules) as CompanionId[]).filter(
     (id) =>
       metrics[rules[id][2]] >= rules[id][3] || state.achievements.some((a) => a.id === 'companion-' + id),

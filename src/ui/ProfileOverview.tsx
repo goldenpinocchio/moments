@@ -1,3 +1,4 @@
+import { useCardPalette } from './useCardPalette';
 import React from 'react';
 import { Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -34,7 +35,8 @@ type Props = {
 };
 
 export function ProfileOverview({ streak, minutes, level, xp, width, dark, compact }: Props) {
-  const color = dark ? '#fff2fa' : '#720044';
+  const palette = useCardPalette(dark);
+  const color = palette.label;
   const size = compact ? 25 : Math.min(37, width * 0.103);
   const fontSize = Math.min(18, width * 0.049);
   const row = { flexDirection: 'row', alignItems: 'center', gap: 6 } as const;
@@ -45,7 +47,7 @@ export function ProfileOverview({ streak, minutes, level, xp, width, dark, compa
           width={size}
           height={size}
           xml={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 49 49">
-        <g stroke="#720044" fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${icons[key]}</g>
+        <g stroke="${palette.label}" fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${icons[key]}</g>
       </svg>`}
         />
         <Text
@@ -65,7 +67,7 @@ export function ProfileOverview({ streak, minutes, level, xp, width, dark, compa
   }
   return (
     <LinearGradient
-      colors={dark ? ['#293953f5', '#235466f5'] : ['#c4f9fbef', '#d6fcffed', '#b5f3f6ef']}
+      colors={palette.surface}
       style={{
         borderRadius: 20,
         borderWidth: 1.5,
@@ -73,7 +75,7 @@ export function ProfileOverview({ streak, minutes, level, xp, width, dark, compa
         paddingHorizontal: width < 320 ? 9 : 14,
         paddingVertical: compact ? 7 : 12,
         gap: compact ? 3 : 7,
-        shadowColor: '#50cdde',
+        shadowColor: palette.accent,
         shadowOpacity: 0.36,
         shadowRadius: 9,
         shadowOffset: { width: 0, height: 3 },

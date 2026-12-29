@@ -1,3 +1,5 @@
+import { MilestoneCard } from './src/ui/MilestoneCard';
+import { milestoneReached, selectMilestone, type Milestone } from './src/domain/milestones';
 import { ProfileOverview } from './src/ui/ProfileOverview';
 import { ProgressCards } from './src/ui/ProgressCards';
 import { Celebration } from './src/ui/Celebration';
@@ -18,10 +20,10 @@ import { currentBanner } from './src/domain/banners';
 import { advance, baseline, finishPractice, equip, equipBanner } from './src/domain/rewards';
 import { PawPrint, Pencil } from 'lucide-react-native';
 import { ClockWheel } from './src/ui/Details';
-import { Sun, Moon, MountainSnow, Flame } from 'lucide-react-native';
+import { Sun, Moon, Flame } from 'lucide-react-native';
 import { catalog, reconcile as unlock, cooldown } from './src/domain/achievements';
 import { digits, emailAuth, normalizeEmail } from './src/auth/email';
-import { Box, makeTheme, Mascot, XP, icons, Reveal } from './src/ui/delight';
+import { Box, makeTheme, Mascot, icons, Reveal } from './src/ui/delight';
 import { ThemeProvider } from '@shopify/restyle';
 import { unlockedChimes, choices, type Chime } from './src/ui/chimes';
 import A, { FadeInDown, FadeIn, SlideInDown } from 'react-native-reanimated';
@@ -162,6 +164,13 @@ function PracticeApp() {
   const [giftMessage, setGiftMessage] = useState('');
   const [page, go] = useState<Page>('intro');
   const [accountNotice, setAccountNotice] = useState('');
+  const [completedGoal, setCompletedGoal] = useState<Milestone>();
+  useEffect(() => setCompletedGoal(undefined), [accountId]);
+  useEffect(() => {
+    if (!completedGoal || page !== 'profile') return;
+    const timer = setTimeout(() => setCompletedGoal(undefined), 2100);
+    return () => clearTimeout(timer);
+  }, [completedGoal, page]);
   const [notice, announce] = useState('');
   const [name, edit] = useState('');
   const [mode, setMode] = useState<MomentMode>('countdown');
@@ -498,6 +507,9 @@ function PracticeApp() {
   function complete(breath: boolean) {
     const next = finishPractice(state, breath);
     if (!next.receipt) return;
+    const active = selectMilestone(state);
+    if (milestoneReached(active, next)) setCompletedGoal(active);
+    next.activeMilestoneId = selectMilestone(next, active.id).id;
     if (breath) {
       breathCue.current = setTimeout(() => {
         breathCue.current = null;
@@ -917,7 +929,7 @@ function PracticeApp() {
               <Flame size={24} color={practicedToday ? '#f16a28' : '#727681'} fill={practicedToday ? '#ffbd36' : '#bfc4ca'} />
               {txt(state.currentStreak, 18)}
             </Pressable>
-          ) : back && round('chevron-back', 'Back', jump(back), true)}
+          ) : back && round('chevron-back', 'Back', () => setScreen(back), true)}
         </View>
         <View style={{ ...row, gap: 4 }}>
           {['home', 'profile', 'progress', 'streak', 'meditation', 'summary'].includes(page) && leaves(29)}
@@ -996,7 +1008,6 @@ function PracticeApp() {
     textAlign: 'center',
   } as const;
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const recent = state.activityRecords.filter((a) => a.activityType === 'meditation');
   const currentHour = Number(
     new Intl.DateTimeFormat('en-GB', { timeZone: state.timeZone, hourCycle: 'h23', hour: '2-digit' }).format(
       new Date(),
@@ -1022,7 +1033,6 @@ function PracticeApp() {
   const timerHint = (date?: string) => cooldown(date) ? txt(cooldown(date), compactHome ? 12 : 14, false) : null;
   const won = new Set(state.achievements.map((a) => a.id));
   const unlocked = catalog.filter((a) => won.has(a.id));
-  const milestone = [5, 10, 15, 20, 25, 35, 40, 50, 60, 90, 99].find((n) => n > level.level) ?? 99;
   function render() {
     switch (page) {
       case 'intro':
@@ -1121,7 +1131,9 @@ function PracticeApp() {
             </View>
           </>
         );
-      case 'profile':
+      case 'profile': {
+        const celebration = completedGoal && milestoneReached(completedGoal, state) ? completedGoal : undefined;
+        const goal = celebration ?? selectMilestone(state);
         return (
           <>
             {header(undefined, 'settings')}
@@ -1155,31 +1167,13 @@ function PracticeApp() {
             </View>
             <ProfileOverview streak={state.currentStreak} minutes={state.lifetimeStats.meditationMinutes}
               level={level.level} xp={state.xp} dark={dark} width={w - 40} compact={usableHeight < 670} />
-            <View style={{ ...box, padding: usableHeight < 630 ? 8 : 12 }}>
-              <View style={row}>
-                <MountainSnow color={ink} size={32} />
-                <View style={{ flex: 1 }}>
-                  {txt('Next Milestone', 16, true, ink, true)}
-                  {txt(
-                    level.isMaxLevel ? 'All levels reached' : 'Reach Level ' + milestone,
-                    14,
-                    false,
-                    ink,
-                    true,
-                  )}
-                </View>
-                <View style={{ backgroundColor: soft, borderRadius: 15, padding: 7 }}>
-                  {txt(level.level + ' / ' + milestone + ' levels', 12)}
-                </View>
-              </View>
-              <View style={{ borderRadius: 20, height: 14, backgroundColor: dark ? paper : '#ebddd2' }}>
-                <XP percent={(100 * level.level) / milestone} still={still} accent={accent} deep={deep} />
-              </View>
-            </View>
+            <MilestoneCard goal={goal} celebrating={!!celebration} compact={usableHeight < 670}
+              dark={dark} still={still} onPractice={goal.metric === 'breaths' ? startBreath : jump('meditation')} />
             <BookCover count={unlocked.length} open={jump('achievements')} />
             {notice && txt(notice, 15)}
           </>
         );
+      }
       case 'companions':
         return (
           <>
@@ -1218,7 +1212,7 @@ function PracticeApp() {
       case 'achievements':
         return (
           <A.View entering={still ? undefined : SlideInDown.duration(360)}>
-            <BadgeBook scrollTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} won={won} back={jump('profile')} dark={dark} width={w - 40} />
+            <BadgeBook scrollTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} won={won} back={() => setScreen('profile')} dark={dark} width={w - 40} />
           </A.View>
         );
       case 'edit':
@@ -1320,16 +1314,7 @@ function PracticeApp() {
             {header()}
             {landscape(1.15)}
             <ProgressCards state={state} today={todayKey} dark={dark} width={w - 40}
-              still={still} onStreak={jump('streak')} />
-            {txt('Recent session', 21, true, ink, true)}
-            <View style={{ ...shadow, borderRadius: 19, overflow: 'hidden' }}>
-              {line(
-                'flower-outline',
-                'Practice history',
-                jump('history'),
-                recent.length ? recent[0].validatedDurationMinutes + ' min' : undefined,
-              )}
-            </View>
+              still={still} onStreak={jump('streak')} onHistory={jump('history')} />
           </>
         );
       case 'streak':

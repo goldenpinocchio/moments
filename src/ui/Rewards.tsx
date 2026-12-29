@@ -273,7 +273,7 @@ export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep
           <View style={card}>
             {label(bios[stage.id], 18, false)}
           </View>
-          {button('Equip Now', true)}
+          {button('Equip ' + companions[stage.id].name + ' Now', true)}
         </>
       )}
       {stage.kind === 'collection' && (
@@ -306,7 +306,7 @@ export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep
               </View>
             </View>
           </Pop>
-          {button('Equip Now', true)}
+          {button('Equip Banner Now', true)}
         </>
       )}
       {stage.kind === 'badges' && (

@@ -1,3 +1,4 @@
+import { useCardPalette } from './useCardPalette';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -5,7 +6,7 @@ import { SvgXml } from 'react-native-svg';
 import { ChevronRight, Clock, Leaf, Sparkles, Wind } from 'lucide-react-native';
 import { getLevelProgress } from '../domain/progression';
 import type { MomentsState } from '../domain/types';
-import { DayMark } from './PracticeLog';
+import { DayMark, groupDays } from './PracticeLog';
 import { XP } from './delight';
 
 const row = { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } as const;
@@ -23,8 +24,7 @@ const flame = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 44">
   <path d="M10 28q2-5 5 0m6 0q2-5 5 0m-11 3q3 4 6 0" fill="none" stroke="#472040" stroke-width="2" stroke-linecap="round"/>
   <path d="M29 10l3-8m2 12 7-6m-4 11 9-2" stroke="#ffab12" stroke-width="3" stroke-linecap="round"/></svg>`;
 
-function Sprig({ right = false, flower = false }: { right?: boolean; flower?: boolean }) {
-  const size = flower ? 53 : 29;
+function Sprig({ right = false, flower = false, size = flower ? 53 : 29 }: { right?: boolean; flower?: boolean; size?: number }) {
   return (
     <View
       pointerEvents="none"
@@ -49,6 +49,72 @@ function Sprig({ right = false, flower = false }: { right?: boolean; flower?: bo
   );
 }
 
+function Lotus({ ink }: { ink: string }) {
+  return (
+    <SvgXml
+                    width={39}
+                    height={25}
+                    xml={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 28">
+                  <path d="M22 26Q6 15 22 2Q38 15 22 26M16 10L8 6Q5 22 22 26Q39 22 36 6L28 10M8 15H2Q5 28 22 26Q39 28 42 15H36" fill="none" stroke="${ink}" stroke-width="2.8" stroke-linejoin="round"/></svg>`}
+                  />
+  );
+}
+
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function WeeklyPractice({ minutes, dark, width }: { minutes: number[]; dark: boolean; width: number }) {
+  const palette = useCardPalette(dark);
+  const { ink } = palette;
+  const step = Math.max(1, Math.ceil(Math.max(...minutes) / 6));
+  const axis = step >= 17 ? 51 : 41;
+  const plotHeight = 96;
+  const compact = width < 335;
+  const label = (value: string, fontSize: number) => (
+    <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: ink, fontSize, fontFamily: 'Nunito_900Black' }}>
+      {value}
+    </Text>
+  );
+  return (
+    <LinearGradient colors={palette.surface}
+      style={{ ...edge, ...glow(palette.accent), padding: 12, paddingBottom: 19 }}>
+      {label('Weekly Practice', 20)}
+      <Text style={{ color: ink, fontSize: 13, fontFamily: 'Nunito_700Bold' }}>Meditation minutes (by day)</Text>
+      <View style={{ marginLeft: axis, marginTop: 8, height: plotHeight + 21, borderRadius: 12,
+        backgroundColor: dark ? '#ffffff12' : '#ffffff70' }}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <View key={i} style={{ position: 'absolute', bottom: i * plotHeight / 6, left: 0, right: 0,
+            height: 1, backgroundColor: dark ? '#ffffff38' : palette.deep + '33' }}>
+            <View style={{ position: 'absolute', right: '100%', width: axis, top: -7, paddingRight: 5, alignItems: 'flex-end' }}>
+              {label(i * step + ' min', 10)}
+            </View>
+          </View>
+        ))}
+        <View style={{ ...row, alignItems: 'flex-end', height: '100%' }}>
+          {minutes.map((value, i) => (
+            <View key={i} accessible accessibilityLabel={weekdays[i] + ', ' + value + ' minutes'}
+              style={{ flex: 1, alignItems: 'center' }}>
+              {value > 0 && <>
+                <LinearGradient colors={palette.surface}
+                  style={{ borderRadius: 12, maxWidth: '98%', paddingHorizontal: 3, paddingVertical: 1, marginBottom: 2 }}>
+                  {label(String(value) + (compact || value >= 100 ? '' : ' min'), 10)}
+                </LinearGradient>
+                <LinearGradient colors={palette.bar}
+                  style={{ width: '82%', height: plotHeight * value / (6 * step), borderRadius: 6 }} />
+              </>}
+              <View style={{ position: 'absolute', top: '100%', paddingTop: 3 }}>
+                {label(weekdays[i], compact ? 10 : 12)}
+              </View>
+            </View>
+          ))}
+        </View>
+      </View>
+      <View style={{ height: 16 }} />
+      <Sprig flower size={30} />
+      <Sprig flower right size={30} />
+    </LinearGradient>
+  );
+}
+
 type Props = {
   state: MomentsState;
   today: string;
@@ -56,10 +122,12 @@ type Props = {
   width: number;
   still: boolean;
   onStreak: () => void;
+  onHistory: () => void;
 };
-export function ProgressCards({ state, today, dark, width, still, onStreak }: Props) {
+export function ProgressCards({ state, today, dark, width, still, onStreak, onHistory }: Props) {
   const level = getLevelProgress(state.xp);
-  const ink = dark ? '#fff9ff' : '#35153e';
+  const palette = useCardPalette(dark);
+  const { ink } = palette;
   const small = width < 320;
   const text = (value: string | number, size: number) => (
     <Text
@@ -70,14 +138,18 @@ export function ProgressCards({ state, today, dark, width, still, onStreak }: Pr
       {value}
     </Text>
   );
-  const monday = new Date(today + 'T00:00Z');
-  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
-  const mint: [string, string, string] = dark
-    ? ['#314e57', '#372e52', '#2b5260']
-    : ['#d7fff0ef', '#c2f4eee8', '#abefdfe8'];
+  const sunday = new Date(today + 'T00:00Z');
+  sunday.setUTCDate(sunday.getUTCDate() - sunday.getUTCDay());
+  const dates = weekdays.map((_, i) => new Date(sunday.getTime() + i * 86400000).toISOString().slice(0, 10));
+  const history = new Map(groupDays(state));
+  const minutes = dates.map(date => {
+    const entries = history.get(date);
+    if (!entries) return state.dayActivities.find(day => day.dateKey === date)?.meditationMinutes ?? 0;
+    return entries.reduce((sum, entry) => sum + (entry.validatedDurationMinutes ?? 0), 0);
+  });
   const panel = {
     ...edge,
-    ...glow('#4adac2'),
+    ...glow(palette.accent),
     paddingHorizontal: small ? 14 : 22,
     paddingVertical: 10,
     gap: 6,
@@ -85,7 +157,7 @@ export function ProgressCards({ state, today, dark, width, still, onStreak }: Pr
   const stats = state.lifetimeStats;
   return (
     <>
-      <LinearGradient colors={mint} style={panel}>
+      <LinearGradient colors={palette.surface} style={panel}>
         <View style={row}>
           <View style={{ ...row, gap: 4 }}>
             {text('Level ' + level.level, small ? 21 : 25)}
@@ -104,19 +176,19 @@ export function ProgressCards({ state, today, dark, width, still, onStreak }: Pr
           accessibilityValue={{ min: 0, max: 100, now: Math.round(level.progressPercent) }}
           style={{
             ...edge,
-            ...glow('#ffed94'),
+            ...glow(palette.accent),
             height: 20,
-            backgroundColor: dark ? '#2a213a' : '#eee3d6',
+            backgroundColor: palette.track,
             marginHorizontal: 4,
           }}
         >
-          <XP percent={level.progressPercent} still={still} accent="#b5ee74" deep="#22a566" />
+          <XP percent={level.progressPercent} still={still} accent={palette.bar[0]} deep={palette.bar[1]} />
         </View>
         <Sprig />
         <Sprig right />
       </LinearGradient>
       <Pressable accessibilityRole="button" accessibilityLabel="View streak" onPress={onStreak}>
-        <LinearGradient colors={mint} style={panel}>
+        <LinearGradient colors={palette.surface} style={panel}>
           <View style={row}>
             <View style={{ ...row, gap: 5 }}>
               <SvgXml xml={flame} width={42} height={38} />
@@ -125,8 +197,8 @@ export function ProgressCards({ state, today, dark, width, still, onStreak }: Pr
             <ChevronRight color={ink} />
           </View>
           <View style={row}>
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, i) => {
-              const date = new Date(monday.getTime() + i * 86400000).toISOString().slice(0, 10);
+            {weekdays.map((label, i) => {
+              const date = dates[i];
               const size = small ? 27 : 31;
               return (
                 <View key={date} style={{ alignItems: 'center', gap: 4 }}>
@@ -155,14 +227,15 @@ export function ProgressCards({ state, today, dark, width, still, onStreak }: Pr
           <Sprig right />
         </LinearGradient>
       </Pressable>
+      <WeeklyPractice minutes={minutes} dark={dark} width={width} />
       <LinearGradient
-        colors={dark ? ['#387882', '#31536d'] : ['#b0f6ff', '#76e6f3']}
-        style={{ ...edge, ...glow('#3dcde1'), borderColor: '#aaf6ff', padding: small ? 9 : 13 }}
+        colors={palette.frame}
+        style={{ ...edge, ...glow(palette.accent), padding: small ? 9 : 13 }}
       >
         <View
           style={{
             ...edge,
-            backgroundColor: dark ? '#322e50' : '#f7f9f2',
+            backgroundColor: palette.inset,
             paddingHorizontal: small ? 12 : 17,
             paddingBottom: 11,
           }}
@@ -172,8 +245,8 @@ export function ProgressCards({ state, today, dark, width, still, onStreak }: Pr
               <Sprig />
             </View>
             <LinearGradient
-              colors={dark ? ['#604673', '#423256'] : ['#fffef9', '#fff0c8']}
-              style={{ ...glow('#64c8b9'), paddingHorizontal: 23, borderRadius: 22, paddingVertical: 2 }}
+              colors={palette.surface}
+              style={{ ...glow(palette.accent), paddingHorizontal: 23, borderRadius: 22, paddingVertical: 2 }}
             >
               {text('All-time', 21)}
             </LinearGradient>
@@ -185,10 +258,10 @@ export function ProgressCards({ state, today, dark, width, still, onStreak }: Pr
             {[stats.meditationMinutes, stats.meditationSessions, stats.checkIns].map((n, i) => (
               <LinearGradient
                 key={i}
-                colors={dark ? ['#295779', '#294550'] : ['#aff4ff', '#dafbed', '#a3ecf4']}
+                colors={palette.surface}
                 style={{
                   ...edge,
-                  ...glow('#48c6cf', 7),
+                  ...glow(palette.accent, 7),
                   borderRadius: 18,
                   alignItems: 'center',
                   flex: 1,
@@ -212,12 +285,7 @@ export function ProgressCards({ state, today, dark, width, still, onStreak }: Pr
                 ) : i === 2 ? (
                   <Wind color={ink} size={25} strokeWidth={2.8} />
                 ) : (
-                  <SvgXml
-                    width={39}
-                    height={25}
-                    xml={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 28">
-                  <path d="M22 26Q6 15 22 2Q38 15 22 26M16 10L8 6Q5 22 22 26Q39 22 36 6L28 10M8 15H2Q5 28 22 26Q39 28 42 15H36" fill="none" stroke="${ink}" stroke-width="2.8" stroke-linejoin="round"/></svg>`}
-                  />
+                  <Lotus ink={ink} />
                 )}
                 {text(n, 22)}
                 {text(['minutes', 'sessions', 'breaths'][i], small ? 12 : 14)}
@@ -228,6 +296,19 @@ export function ProgressCards({ state, today, dark, width, still, onStreak }: Pr
         <Sprig flower />
         <Sprig flower right />
       </LinearGradient>
+      <Pressable accessibilityRole="button" accessibilityLabel="Practice History" onPress={onHistory}
+        style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
+        <LinearGradient colors={palette.surface}
+          style={{ ...row, ...edge, ...glow(palette.accent), borderRadius: 18, paddingHorizontal: 22, minHeight: 54 }}>
+          <View style={{ ...row, gap: 7 }}>
+            <Lotus ink={ink} />
+            {text('Practice History', small ? 17 : 20)}
+          </View>
+          <ChevronRight color={ink} size={22} />
+          <Sprig />
+          <Sprig right />
+        </LinearGradient>
+      </Pressable>
     </>
   );
 }
