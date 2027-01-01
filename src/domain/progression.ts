@@ -26,12 +26,6 @@ export const PROGRESSION = {
     moments: 7,
   },
   cooldownMs: 3 * 60 * 60 * 1000,
-  level: {
-    max: 99,
-    level30StartXp: 36_600,
-    level30StartingRequirement: 3_972.029,
-    precision: 1_000_000_000,
-  },
   freezeCapacity: 3,
 } as const;
 
@@ -68,76 +62,37 @@ export interface LevelProgressSnapshot {
   isMaxLevel: boolean;
 }
 
-function clampLevel(level: number) {
-  if (!Number.isFinite(level) || level < 1) return 1;
-  return Math.min(PROGRESSION.level.max, Math.floor(level));
-}
-
-function growthRateForLevel(level: number) {
-  if (level >= 30 && level < 40) return 0.04;
-  if (level >= 40 && level < 50) return 0.03;
-  if (level >= 50 && level < 60) return 0.025;
-  if (level >= 60 && level < 70) return 0.02;
-  if (level >= 70 && level < 80) return 0.015;
-  if (level >= 80 && level < 90) return 0.01;
-  if (level >= 90 && level < 99) return 0.005;
-  return 0;
-}
-
-function buildLevelThresholds() {
-  const thresholds: number[] = [0];
-
-  for (let level = 2; level <= 30; level += 1) {
-    let sum = 0;
-    for (let n = 1; n < level; n += 1) {
-      sum += Math.floor(n + 300 * 2 ** (n / 7));
-    }
-    thresholds[level] = Math.floor((2.7389059343 * sum) / 4);
+// Each band counts transitions, beginning at the first cost in that band.
+const bands = [[9,55],[10,45],[10,35],[10,25],[10,20],[Infinity,15]] as const;
+export function getLevelThreshold(level:number) {
+  if (!Number.isSafeInteger(level)||level<1) throw new RangeError("Invalid level");
+  let remaining=level-1, cost=555, xp=0;
+  for (const [width,step] of bands) {
+    const n=Math.min(remaining,width);
+    xp+=n*cost+step*n*(n-1)/2;
+    cost+=n*step;
+    remaining-=n;
+    if (!remaining) break;
   }
-
-  thresholds[30] = PROGRESSION.level.level30StartXp;
-
-  let requirement = PROGRESSION.level.level30StartingRequirement;
-  let totalXp = PROGRESSION.level.level30StartXp;
-  for (let level = 30; level < PROGRESSION.level.max; level += 1) {
-    totalXp += requirement;
-    thresholds[level + 1] = totalXp;
-    requirement *= 1 + growthRateForLevel(level);
+  return xp;
+}
+export const getDisplayLevelThreshold=getLevelThreshold;
+export function getLevelFromXp(xp:number) {
+  if(!Number.isFinite(xp)||xp<=0)return 1;
+  let low=1, high=2;
+  while(getLevelThreshold(high)<=xp) high*=2;
+  while(high-low>1){
+    const mid=Math.floor((high+low)/2);
+    if(getLevelThreshold(mid)<=xp)low=mid;
+    else high=mid;
   }
-
-  return thresholds;
-}
-
-const LEVEL_THRESHOLDS = buildLevelThresholds();
-
-export function getLevelThreshold(level: number) {
-  const normalized = clampLevel(level);
-  return LEVEL_THRESHOLDS[normalized] ?? 0;
-}
-
-export function getDisplayLevelThreshold(level: number) {
-  return Math.round(getLevelThreshold(level));
-}
-
-export function getLevelFromXp(totalXp: number) {
-  if (!Number.isFinite(totalXp) || totalXp <= 0) return 1;
-
-  let currentLevel = 1;
-  for (let level = 2; level <= PROGRESSION.level.max; level += 1) {
-    if (totalXp >= getLevelThreshold(level)) {
-      currentLevel = level;
-    } else {
-      break;
-    }
-  }
-
-  return currentLevel;
+  return low;
 }
 
 export function getLevelProgress(totalXp: number): LevelProgressSnapshot {
   const level = getLevelFromXp(totalXp);
   const currentLevelXp = getLevelThreshold(level);
-  const isMaxLevel = level >= PROGRESSION.level.max;
+  const isMaxLevel = false;
   const nextLevelXp = isMaxLevel ? currentLevelXp : getLevelThreshold(level + 1);
   const xpIntoLevel = Math.max(0, totalXp - currentLevelXp);
   const xpRemaining = isMaxLevel ? 0 : Math.max(0, nextLevelXp - totalXp);
@@ -170,7 +125,7 @@ export function levelProgressPercent(totalXp: number) {
 }
 
 export function isLevel99Reached(totalXp: number) {
-  return getLevelFromXp(totalXp) >= PROGRESSION.level.max;
+  return false;
 }
 
 export function getCheckInRewardXp() {
@@ -257,7 +212,7 @@ export function getStreakFreezeCapacity(_level: number) {
 }
 
 export function getNextStreakFreezeUnlockLevel(level: number) {
-  return level < PROGRESSION.level.max ? clampLevel(level) + 1 : null;
+  return level + 1;
 }
 
 export function buildLevelProgressBar(totalXp: number, segments = 10) {

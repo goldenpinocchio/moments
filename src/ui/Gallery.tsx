@@ -1,4 +1,3 @@
-import { reserved } from '../domain/codes';
 import { GlowButton } from './GlowButton';
 import { palette } from './Atmosphere';
 import React, { useState } from 'react';
@@ -77,9 +76,11 @@ export function Gallery({
   };
 
   const groups = gallery ? ['Your Banners', 'Locked Banners'] : ['Your Companions', 'Locked Companions'];
-  const list = gallery ? banners : banners.filter((b) => b.cast.length === 1);
+  const order = Object.keys(rules);
+  const list = gallery ? banners : banners.filter(b => b.cast.length === 1)
+    .sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
   const secrets = list.filter(b => !canUse(b, owned) && b.cast.some(id => String(rules[id][2]) === 'code' && !owned.includes(id)));
-  const slots = reserved.length + secrets.length;
+  const slots = secrets.length;
   function tile(b: Banner) {
     const ready = canUse(b, owned),
       chosen = b.id === (gallery ? equipped.id : selected),
@@ -211,7 +212,7 @@ export function Gallery({
           <View key={g} style={{ gap: 9, marginTop: 7 }}>
             <View style={row}>
               {label(g, 19)}
-              {index === 0 && label(items.length + '/' + (list.length + reserved.length) + ' unlocked', 13)}
+              {index === 0 && label(items.length + '/' + list.length + ' unlocked', 13)}
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {items.map((b) => tile(b))}

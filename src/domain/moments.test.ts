@@ -79,13 +79,13 @@ describe('final progression values', () => {
   test('level thresholds are anchored to the approved values', () => {
     expect(levelFromXp(0)).toBe(1);
     expect(getLevelThresholdAt(1)).toBe(0);
-    expect(getLevelThresholdAt(30)).toBe(36_600);
-    expect(getDisplayLevelThresholdAt(99)).toBe(777_777);
-    expect(getLevelSnapshot(36_599).level).toBe(29);
-    expect(getLevelSnapshot(36_600).level).toBe(30);
-    expect(getLevelSnapshot(777_776).level).toBe(98);
-    expect(getLevelSnapshot(777_777).level).toBe(99);
-    expect(maxLevelReached(777_777)).toBe(true);
+    expect(getLevelThresholdAt(30)).toBe(36_075);
+    expect(getDisplayLevelThresholdAt(99)).toBe(207_940);
+    expect(getLevelSnapshot(36_074).level).toBe(29);
+    expect(getLevelSnapshot(36_075).level).toBe(30);
+    expect(getLevelSnapshot(207_939).level).toBe(98);
+    expect(getLevelSnapshot(207_940).level).toBe(99);
+    expect(maxLevelReached(207_940)).toBe(false);
     expect(xpToNextLevel(0)).toBeGreaterThan(0);
   });
 
@@ -96,7 +96,7 @@ describe('final progression values', () => {
     expect(streakFreezeCapacityForLevel(1)).toBe(3);
     expect(streakFreezeCapacityForLevel(99)).toBe(3);
     expect(nextStreakFreezeUnlockLevel(9)).toBe(10);
-    expect(nextStreakFreezeUnlockLevel(99)).toBeNull();
+    expect(nextStreakFreezeUnlockLevel(99)).toBe(100);
   });
 });
 
@@ -354,8 +354,8 @@ test('first companion stays on each day and freezes survive reloading without gr
     const restored = hydrateLegacyState(state);
     expect(restored.frozenDates).toEqual(['2026-02-01']);
     expect(restored.streakFreezeInventory).toBe(0);
-    const session = startMeditation(restored, 'countdown', 5);
-    vi.advanceTimersByTime(300000);
+    const session = startMeditation(restored, 'countdown', 10);
+    vi.advanceTimersByTime(600000);
     finishMeditation(restored, session.id);
     expect(restored.currentStreak).toBe(2);
     expect(restored.streakDates).toEqual(['2026-01-31','2026-02-02']);

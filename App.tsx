@@ -1,3 +1,4 @@
+import { UserIdRow } from './src/ui/UserIdRow';
 import { MilestoneCard } from './src/ui/MilestoneCard';
 import { milestoneReached, selectMilestone, type Milestone } from './src/domain/milestones';
 import { ProfileOverview } from './src/ui/ProfileOverview';
@@ -11,7 +12,7 @@ import { Orbit } from './src/ui/RewardMotion';
 import { BadgeBook, BookCover } from './src/ui/BadgeBook';
 import { Atmosphere, palette } from './src/ui/Atmosphere';
 import { Review } from './src/ui/Review';
-import { accountReveals } from './src/domain/rewards';
+import { accountReveals, welcome } from './src/domain/rewards';
 import { Gallery } from './src/ui/Gallery';
 import { InteractiveCompanion } from './src/ui/InteractiveCompanion';
 import { Panorama } from './src/ui/Panorama';
@@ -21,6 +22,7 @@ import { advance, baseline, finishPractice, equip, equipBanner } from './src/dom
 import { PawPrint, Pencil } from 'lucide-react-native';
 import { ClockWheel } from './src/ui/Details';
 import { Sun, Moon, Flame } from 'lucide-react-native';
+import { upgradeRoster } from './src/domain/upgradeRoster';
 import { catalog, reconcile as unlock, cooldown } from './src/domain/achievements';
 import { digits, emailAuth, normalizeEmail } from './src/auth/email';
 import { Box, makeTheme, Mascot, icons, Reveal } from './src/ui/delight';
@@ -145,6 +147,7 @@ function PracticeApp() {
   const latest = useRef<{state: MomentsState; prefs: typeof defaults} | null>(null);
   const [accountId, setAccountId] = useState<string>();
   const linked = !!accountId;
+  const [friendId,setFriendId]=useState('');
   const [signup, create] = useState(true);
   const [phoneMember, setPhoneMember] = useState(false);
   const [email, setEmail] = useState('');
@@ -272,14 +275,16 @@ function PracticeApp() {
       setAccountId(member ? user.id : undefined);
       setPhoneMember(!!user?.phone && !user.email);
       if (loaded.preferences) save(readPreferences(loaded.preferences));
+      upgradeRoster(loaded);
       unlock(loaded);
-      setState(loaded);
+      const initial=member ? welcome(loaded) : loaded;
+      setState(initial);
       go(
-        loaded.receipt
+        initial.receipt
           ? 'summary'
           : loaded.activeSessionId
             ? 'meditation'
-            : loaded.welcomed || loaded.xp || loaded.userName !== 'Guest'
+            : loaded.welcomed || loaded.activityRecords.length || loaded.userName !== 'Guest'
               ? 'home'
               : 'intro',
       );
@@ -427,10 +432,16 @@ function PracticeApp() {
   }
   const resendSeconds = emailAuth.remaining();
   const emailOrigin = useRef<Page>('intro');
+  function continueGuest() {
+    const next=welcome(state);
+    setState({...next,welcomed:true});
+    go(next.receipt?'summary':'home');
+  }
   function openEmail(make: boolean) {
     if (busy) return;
     if (page !== 'account') emailOrigin.current = page;
     create(make);
+    setFriendId('');
     setCode('');
     setEmail('');
     markSent(false);
@@ -444,7 +455,7 @@ function PracticeApp() {
       const address = normalizeEmail(email);
       await saves.current;
       if (!sent || resend) {
-        await emailAuth.send(address, signup);
+        await emailAuth.send(address, signup, signup && !phoneMember ? friendId : '');
         setEmail(address);
         setCode('');
         markSent(true);
@@ -464,9 +475,11 @@ function PracticeApp() {
       setAccountNotice(signup && !account.fresh && !account.linked
         ? 'Signed in to your existing account. Your guest progress is separate on this device.' : '');
       if (!account.linked) save(readPreferences(loaded.preferences));
-      const next = { ...loaded, welcomed: true };
+      let next = { ...loaded };
+      upgradeRoster(next);
       unlock(next);
-      setState(next);
+      if(account.fresh)next=welcome(next);
+      setState({...next,welcomed:true});
       setAccountId(account.id);
       setPhoneMember(false);
       setEmail('');
@@ -496,6 +509,7 @@ function PracticeApp() {
     warn('');
 
     if (p !== 'profile') announce('');
+    if(p==='history'&&!state.reviewedHistory){const next={...state,reviewedHistory:true};unlock(next);setState(next);}
     if (p === 'edit') edit(state.userName);
     if (p === 'timezone') edit(state.timeZone);
     if (p === 'reminders') {
@@ -1043,7 +1057,7 @@ function PracticeApp() {
             {txt('Find your companion', 21, false)}
             {scene('solo', hero * (usableHeight < 660 ? 0.94 : 1.29))}
             {txt('Make time\nfor you', usableHeight < 660 ? 32 : 43)}
-            {btn('Continue as Guest', () => setScreen('home'))}
+            {btn('Continue as Guest', continueGuest)}
             {btn('Create account', () => openEmail(true), 'person-outline', true, true)}
             {btn('Sign in', () => openEmail(false), 'lock-open-outline', true, true)}
           </>
@@ -1074,6 +1088,12 @@ function PracticeApp() {
                 editable={!busy} value={email} onChangeText={v => { setEmail(v); warn(''); }}
                 onSubmitEditing={() => submitEmail()} />
             )}
+            {signup && !sent && !phoneMember && <>
+              <TextInput accessibilityLabel="Friend’s custom or account ID (optional)" placeholder="Friend’s custom or account ID (optional)"
+                style={input} placeholderTextColor={ink+'88'} autoCorrect={false} autoCapitalize="none"
+                value={friendId} editable={!busy} onChangeText={v=>{setFriendId(v);warn('');}} />
+              {txt('Enter your friend’s custom ID or full Account ID from Settings. They’ll unlock Wisp when you verify your new account.',15,false)}
+            </>}
             {!!error && <View accessibilityRole="alert" accessibilityLiveRegion="assertive">{txt(error, 15)}</View>}
             {busy ? <ActivityIndicator accessibilityLabel="Please wait" /> :
               btn(sent ? 'Verify & continue' : 'Send verification code', () => submitEmail())}
@@ -1086,7 +1106,7 @@ function PracticeApp() {
               warn('');
               markSent(false);
             }, undefined, true, true)}
-            {!linked && btn('Continue as Guest', () => setScreen('home'), undefined, true, true)}
+            {!linked && btn('Continue as Guest', continueGuest, undefined, true, true)}
             {!sent && !linked && (
               <Pressable accessibilityRole="button" onPress={() => openEmail(!signup)} style={{ padding: 10 }}>
                 {txt(signup ? 'Already have an account? Sign in' : 'New to Moments? Create account', 16)}
@@ -1396,6 +1416,7 @@ function PracticeApp() {
                   aria-checked={finishChime === name}
                   onPress={() => {
                     save({ ...prefs, chime: name });
+                    apply({...state,triedChimes:[...new Set([...(state.triedChimes??[]),name])]});
                     playFinish(name);
                   }}
                   style={{
@@ -1552,17 +1573,8 @@ function PracticeApp() {
             {group(
               'Account',
               <>
-                {linked ? (
-                  <View style={{ ...row, padding: 14, backgroundColor: card }}>
-                    {icon('person-outline', 23)}
-                    <View style={{ flex: 1 }}>
-                      {txt('Account ID', 17, true, ink, true)}
-                      <Text selectable style={{ color: ink, fontFamily: 'Nunito_700Bold', fontSize: 13 }}>
-                        {accountId}
-                      </Text>
-                    </View>
-                  </View>
-                ) : line('person-outline', 'Create account', () => openEmail(true))}
+                {accountId ? <UserIdRow key={accountId} account={accountId} ink={ink} card={card} soft={soft}/>
+                  : line('person-outline', 'Create account to customize ID', () => openEmail(true))}
                 {phoneMember && line('person-outline', 'Link email', () => openEmail(true))}
                 {line('pencil', 'Edit Nickname', jump('edit'))}
                 {line('globe-outline', 'Time zone', jump('timezone'))}
@@ -1641,6 +1653,7 @@ function PracticeApp() {
                   setAccountNotice('');
                   setPhoneMember(false);
                   const guest = await momentsRepository.load();
+                  upgradeRoster(guest);
                   save(readPreferences(guest.preferences));
                   setState(guest);
                   go('intro');

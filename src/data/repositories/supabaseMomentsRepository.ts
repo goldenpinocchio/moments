@@ -1,3 +1,4 @@
+import { upgradeRoster } from '../../domain/upgradeRoster';
 import { reconcileDevices, stampChanges } from '../../domain/reconcileDevices';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { catalog } from '../../domain/achievements';
@@ -63,9 +64,26 @@ export function createSupabaseMomentsRepository(): MomentsRepository | null {
     if (!data) return null;
     if (!data.state_json || !data.updated_at) throw Error('Incomplete cloud response.');
     const state = hydrateLegacyState(data.state_json);
-    const ledger = await client!.from('moment_badges').select('badge,earned_at').eq('user_id', id);
+    const upgraded = state.rosterVersion === 2;
+    const ledger = await client!.from(upgraded ? 'roster_v2_badges' : 'moment_badges').select('badge,earned_at').eq('user_id', id);
     if (ledger.error) throw ledger.error;
+    const invitation = upgraded || ledger.data.some((r:{badge:string})=>r.badge==='companion-wisp')
+      ? await client!.rpc('has_confirmed_invite') : {data:false,error:null};
+    if(invitation.error) throw invitation.error;
+    if (upgraded) {
+      // A pre-upgrade grant must never reappear after a cloud refresh.
+      const ids = new Set(ledger.data.map((row: {badge:string}) => row.badge));
+      state.achievements = state.achievements.filter(a => ids.has(a.id) || a.id === 'referral-confirmed');
+      state.xpEvents = state.xpEvents.filter(e => e.type !== 'achievement' || ids.has(e.sourceId));
+    }
+    if(invitation.data && !state.achievements.some(a=>a.id==='referral-confirmed'))
+      state.achievements.push({id:'referral-confirmed',title:'Friend joined',unlockedAt:data.updated_at});
+    if(!invitation.data && !state.achievements.some(a=>a.id==='referral-confirmed'))
+      state.achievements=state.achievements.filter(a=>a.id!=='companion-wisp');
+    if (invitation.data && !state.achievements.some(a => a.id === 'companion-wisp'))
+      state.achievements.push({id:'companion-wisp',title:'Wisp',unlockedAt:data.updated_at});
     for (const row of ledger.data) {
+      if(row.badge==='companion-wisp' && !invitation.data)continue;
       if (!state.achievements.some((a) => a.id === row.badge)) {
         state.achievements.push({
           id: row.badge,
@@ -222,6 +240,7 @@ export function createSupabaseMomentsRepository(): MomentsRepository | null {
     if (!cloud || (await identity()) !== id || owner !== id) throw Error('Cloud check pending.');
     if (collision) await backup(id, { state: snapshot, base, pending: true });
     const local = snapshot;
+    if (state.rosterVersion === 2 && cloud.state.rosterVersion !== 2) upgradeRoster(cloud.state);
     const next = collision ? reconcileDevices(cloud.state, local) : cloud.state;
     next.receipt = state.receipt;
     next.activeScreen = state.activeScreen;

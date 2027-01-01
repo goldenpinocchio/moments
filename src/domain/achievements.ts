@@ -1,3 +1,4 @@
+import {patterns} from './patterns';
 import awards from './awards.json';
 import { rules, unlock, earned } from './companions';
 import { awardXp } from './rewardPipeline';
@@ -80,11 +81,12 @@ function facts(s: MomentsState) {
   }
   for (const n of durations) m['duration' + n] = 1;
   m.explorer = Number(MOMENTS_CONFIG.countdownDurations.every((n) => durations.has(n)));
-  return m;
+  return {...m,...patterns(s,clock,date)};
 }
 // Re-evaluate after each XP threshold without touching the activity reward clocks.
 export function reconcile(s: MomentsState) {
   s.joined ??= new Date().toISOString();
+  s.equippedSince??=Date.now();
   const m = facts(s);
   const fresh: ReturnType<typeof unlock> = [];
   const seen = new Set(s.achievements.map((a) => a.id));
@@ -103,7 +105,7 @@ export function reconcile(s: MomentsState) {
       if (seen.has(a.id)) continue;
       m.level = getLevelFromXp(s.xp);
       m.count = [...seen].filter((k) => valid.has(k)).length;
-      if (s.xp === 777) m.lucky = 1;
+      if (String(s.xp).includes('777')) m.lucky = 1;
       if (a.id === 'complete-companion-collection' && regularFriends < a.target) continue;
       const ok = a.metric === 'duration' ? m['duration' + a.target] === 1 : m[a.metric] >= a.target;
       if (!ok) continue;

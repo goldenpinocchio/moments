@@ -46,14 +46,14 @@ test('offline import survives restart and retries with its original revision', a
   expect(await storage.getItem('moments-state-v1:two:sync')).toBeNull();
 });
 
-function fixture(id: string) {
+function fixture(id: string, invite?:boolean) {
   const cloud = { state: createInitialState(), revision: 1, offline: false };
   client.auth.getSession.mockResolvedValue({ data: { session: { user: { id } } } });
   client.from.mockImplementation((table) => ({
     select: () => ({
       eq: () =>
-        table === 'moment_badges'
-          ? { data: [] }
+        table === 'roster_v2_badges' ? {data:[{badge:'companion-lily',earned_at:'2026-12-31'}]} : table === 'moment_badges'
+          ? { data: invite===undefined ? [] : [{badge:'companion-wisp',earned_at:'2026-12-31'}] }
           : {
               maybeSingle: async () =>
                 cloud.offline
@@ -69,6 +69,7 @@ function fixture(id: string) {
   }));
   client.rpc.mockReset().mockImplementation(async (_name, args) => {
     if (cloud.offline) return { error: { code: 'offline' } };
+    if (_name==='has_confirmed_invite') return {data:invite};
     if (args.p_base !== 'r' + cloud.revision) return { error: { code: 'PT409' } };
     cloud.state = JSON.parse(JSON.stringify(args.p_state));
     // Model the server's independent cooldown and XP decision.
@@ -183,4 +184,20 @@ test('an older upload cannot erase a newer practice queued during network delay'
   await repo.sync!(first, false, () => true);
   const reopened = createSupabaseMomentsRepository()!;
   expect((await reopened.load(id)).userName).toBe('Later');
+});
+
+test.each([false,true])('Wisp requires confirmed referral despite legacy ledger entry (%s)',async invite=>{
+ const id='invite-'+invite;
+ fixture(id,invite);
+ const state=await createSupabaseMomentsRepository()!.load(id);
+ expect(state.achievements.some(a=>a.id==='companion-wisp')).toBe(invite);
+ expect(state.achievements.some(a=>a.id==='referral-confirmed')).toBe(invite);
+});
+
+test('upgraded cloud saves never restore legacy companion grants', async () => {
+  const cloud = fixture('new-roster',false);
+  cloud.state.rosterVersion = 2;
+  cloud.state.achievements = [{id:'companion-sol',title:'Sol',unlockedAt:'2026-12-31'}];
+  const state = await createSupabaseMomentsRepository()!.load('new-roster');
+  expect(state.achievements.map(a=>a.id)).toEqual(['companion-lily']);
 });

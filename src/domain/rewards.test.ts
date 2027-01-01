@@ -33,19 +33,17 @@ test('26 independent banners, both partners needed in every duo', () => {
     expect(canUse(b, [b.cast[1]])).toBe(false);
     expect(currentBanner(b.id, [...b.cast].reverse())).toBe(b);
   }
-  expect(currentBanner('celestial', ['lily', 'sol']).id).toBe('lily');
+  expect(currentBanner('celestial', ['lily', 'cloud']).id).toBe('lily');
 });
-test('a level and two reveals survive refresh, with no additional practice awards', () => {
+test('a level and a reveal survive refresh, with no additional practice awards', () => {
   const s = session();
-  s.xp = getLevelThreshold(2) - 1;
+  s.xp = getLevelThreshold(5) - 1;
   s.sessionStart = baseline(s);
   const done = finishPractice(s, false);
   expect(done.receipt?.stages.map((a) => (a.kind === 'friend' ? a.id : a.kind))).toEqual([
     'complete',
     'streak',
     'level',
-    'sol',
-    'collection',
     'sprout',
     'collection',
     'badges',
@@ -81,40 +79,43 @@ test('the server may have recorded the active session before a refresh', () => {
 test('equip now preserves banner, includes first equip badge exactly once', () => {
   const start = session();
   start.bannerId = 'lily';
+  start.nicknameUpdated=true;
   const done = finishPractice(start, false);
   const reveal = advance(advance(done, 0), 1);
   const equipped = advance(reveal, 2, true);
-  expect(equipped.companion).toBe('sol');
+  expect(equipped.companion).toBe('cloud');
   expect(equipped.bannerId).toBe('lily');
-  expect(equipped.receipt?.stages[3]).toMatchObject({kind: 'collection', id: 'sol'});
+  expect(equipped.receipt?.stages[3]).toMatchObject({kind: 'collection', id: 'cloud'});
   expect(equipped.receipt?.stages[4].kind).toBe('badges');
   expect(advance(equipped, 3).xp).toBe(equipped.xp);
-  expect(equip(equipped, 'sol').xp).toBe(done.xp + 22);
+  expect(equip(equipped, 'cloud').xp).toBe(done.xp + 77);
   expect(equip(equipped, 'piko')).toBe(equipped);
 });
 test('equip now applies the unlocked banner without changing the companion or XP', () => {
   const start = session();
   start.bannerId = 'lily';
+  start.nicknameUpdated=true;
   start.companion = 'lily';
   const done = finishPractice(start, false);
   const collection = advance(advance(advance(done, 0), 1), 2);
-  expect(collection.receipt?.stages[3]).toMatchObject({ kind: 'collection', id: 'sol' });
+  expect(collection.receipt?.stages[3]).toMatchObject({ kind: 'collection', id: 'cloud' });
   expect(advance(collection, 3).bannerId).toBe('lily');
 
   const equipped = advance(collection, 3, true);
   const reopened = hydrateLegacyState(JSON.parse(JSON.stringify(equipped)));
-  expect(currentBanner(reopened.bannerId, earned(reopened)).id).toBe('sol');
+  expect(currentBanner(reopened.bannerId, earned(reopened)).id).toBe('cloud');
   expect(reopened.companion).toBe('lily');
   expect(reopened.xp).toBe(done.xp);
   expect(advance(equipped, 3, true)).toBe(equipped);
 
-  const locked = { ...collection, achievements: start.achievements, lifetimeStats: start.lifetimeStats };
+  const locked = { ...collection, nicknameUpdated:false, achievements: start.achievements, lifetimeStats: start.lifetimeStats };
   expect(advance(locked, 3, true).bannerId).toBe('lily');
 });
 test('ordinary activity on cooldown skips irrelevant rewards', () => {
   const s = session();
   s.streakDates = ['2026-12-23'];
   s.lifetimeStats.meditationSessions = 1;
+  s.achievements.push({id:'a-minute-for-me',title:'A Minute for Me',unlockedAt:''});
   reconcile(s);
   s.sessionStart = baseline(s);
   s.rewardCooldowns.meditationLastAwardedAt = new Date().toISOString();
@@ -122,12 +123,12 @@ test('ordinary activity on cooldown skips irrelevant rewards', () => {
   expect(done.receipt?.stages).toEqual([{ kind: 'complete' }]);
   expect(done.xp).toBe(s.xp);
 });
-test('first guest boot has only Lily, Peaceful Pond and zero XP', () => {
+test('first guest boot has only Lily, Peaceful Pond and first badge XP', () => {
   const s = createInitialState();
   reconcile(s);
   expect(earned(s)).toEqual(['lily']);
   expect(banners.filter((b) => canUse(b, earned(s))).map((b) => b.name)).toEqual(['Peaceful Pond']);
-  expect([s.xp, s.level, s.totalMinutes, s.currentStreak]).toEqual([0, 1, 0, 0]);
+  expect([s.xp, s.level, s.totalMinutes, s.currentStreak]).toEqual([55, 1, 0, 0]);
   expect(s.welcomed).toBeFalsy();
   expect(s.receipt).toBeUndefined();
 });
@@ -137,11 +138,11 @@ test('first gallery equip reveals the badge once and keeps the selected cover', 
   reconcile(s);
   s.bannerId = 'lily';
   const next = accountReveals(s, equip(s, 'cloud'), true);
-  expect(next.receipt?.stages).toEqual([{ kind: 'badges', ids: ['a-familiar-face'], bonus: 22 }]);
+  expect(next.receipt?.stages).toEqual([{ kind: 'badges', ids: ['a-familiar-face'], bonus: 77 }]);
   const done = advance(hydrateLegacyState(JSON.parse(JSON.stringify(next))), 0);
   expect(done.companion).toBe('cloud');
   expect(done.bannerId).toBe('lily');
-  expect(done.xp).toBe(22);
+  expect(done.xp).toBe(132);
   expect(accountReveals(done, equip(done, 'lily'), true).receipt).toBeUndefined();
 });
 

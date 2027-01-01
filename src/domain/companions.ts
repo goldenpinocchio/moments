@@ -3,25 +3,25 @@ import type { MomentsState } from './types';
 import { getLevelProgress } from './progression';
 
 export const rules = {
-  lily: ['Lily', 'Start as a guest or create an account', 'default', 1],
-  cloud: ['Cloud', 'Update your nickname', 'nickname', 1],
-  sol: ['Sol', 'Complete 1 meditation session', 'sessions', 1],
-  ripple: ['Ripple', 'Take 5 guided breaths', 'breaths', 5],
-  sprout: ['Sprout', 'Reach level 2', 'level', 2],
-  pebble: ['Pebble', 'Complete 5 meditation sessions', 'sessions', 5],
-  mochi: ['Mochi', 'Reach level 3', 'level', 3],
-  luna: ['Luna', 'Complete 5 evening meditations (8 PM to midnight)', 'evenings', 5],
-  fern: ['Fern', 'Reach level 8', 'level', 8],
-  ember: ['Ember', 'Meditate 7 days in a row', 'streak', 7],
-  bloom: ['Bloom', 'Meditate for 120 minutes in total', 'minutes', 120],
-  dew: ['Dew', 'Reach level 20', 'level', 20],
-  wisp: ['Wisp', 'Refer a friend or complete 50 meditations', 'referral', 1],
-  taro: ['Taro', 'Reach level 35', 'level', 35],
-  piko: ['Piko', 'Reach level 50', 'level', 50],
-  hi5fan: ["Hi5Fan","Discover Hi5Fan with a special code in Settings.","code",1],
+  lily: ["Lily", "Start as a guest or create an account", "default", 1],
+  cloud: ["Cloud", "Update your nickname", "nickname", 1],
+  sprout: ["Sprout", "Reach Level 5", "level", 5],
+  ripple: ["Ripple", "Take 10 guided breaths", "breaths", 10],
+  mochi: ["Mochi", "Reach Level 10", "level", 10],
+  ember: ["Ember", "Reach a 30 days streak", "streak", 30],
+  sol: ["Sol", "Meditate on 15 different mornings between 4 AM and 9AM", "mornings", 15],
+  luna: ["Luna", "Meditate on 15 different evenings between 7 PM and midnight", "evenings", 15],
+  pebble: ["Pebble", "Complete 60 meditations", "sessions", 60],
+  fern: ["Fern", "Reach Level 20", "level", 20],
+  bloom: ["Bloom", "Reach Level 25", "level", 25],
+  dew: ["Dew", "Reach Level 30", "level", 30],
+  taro: ["Taro", "Reach Level 40", "level", 40],
+  piko: ["Piko", "Reach level 50", "level", 50],
+  wisp: ["Wisp", "Refer a friend", "referral", 1],
+  hi5fan: ["Hi5Fan", "Redeem STAY HI in Settings", "code", 1],
 } as const satisfies Record<CompanionId, readonly [string, string, string, number]>;
 
-export const referralSessions = 50;
+
 
 export function companionMetrics(state: MomentsState) {
   const hour = new Intl.DateTimeFormat('en-GB', {
@@ -29,6 +29,12 @@ export function companionMetrics(state: MomentsState) {
     hourCycle: 'h23',
     timeZone: state.timeZone,
   });
+  function dates(from:number,to:number){
+    return new Set(state.activityRecords.filter(a=>{
+      const h=Number(hour.format(new Date(a.completedAt)));
+      return a.activityType==='meditation' && h>=from && h<to;
+    }).map(a=>dateKeyFor(new Date(a.completedAt),state.timeZone))).size;
+  }
   return {
     default: 1,
     code: 0, // Only a saved companion grant unlocks these.
@@ -37,14 +43,12 @@ export function companionMetrics(state: MomentsState) {
     breaths: state.lifetimeStats.checkIns,
     level: getLevelProgress(state.xp).level,
     minutes: state.lifetimeStats.meditationMinutes,
-    streak: meditationRun(state),
+    streak: state.longestStreak,
     referral: Number(
-      state.lifetimeStats.meditationSessions >= referralSessions ||
+
         state.achievements.some((a) => a.id === 'referral-confirmed'),
     ),
-    evenings: state.activityRecords.filter(
-      (a) => a.activityType === 'meditation' && Number(hour.format(new Date(a.completedAt))) >= 20,
-    ).length,
+    mornings:dates(4,9), evenings:dates(19,24),
   };
 }
 
@@ -70,7 +74,7 @@ export function unlock(state: MomentsState) {
 }
 
 import { dateKeyFor } from './time';
-function meditationRun(state: MomentsState) {
+export function meditationRun(state: MomentsState) {
   const dates = [
     ...new Set(
       state.activityRecords

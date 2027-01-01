@@ -12,7 +12,7 @@ function setup(user?: object) {
     signInWithOtp: vi.fn().mockResolvedValue({}),
     verifyOtp: vi.fn().mockResolvedValue({ data: { user: verified } }),
   };
-  return { auth, flow: emailFlow({ auth } as unknown as SupabaseClient) };
+  return { auth, flow: emailFlow({ auth, rpc: async()=>({data:true}) } as unknown as SupabaseClient) };
 }
 afterEach(() => { vi.useRealTimers(); });
 
@@ -59,4 +59,27 @@ test('only an account created by this signup can receive local progress', async 
   const marker = auth.signInWithOtp.mock.calls[0][0].options.data;
   auth.verifyOtp.mockResolvedValueOnce({ data: { user: { ...verified, user_metadata: marker } } });
   expect((await flow.verify(email, '123456')).fresh).toBe(true);
+});
+
+test('friend ID belongs to signup only',async()=>{
+ const {auth,flow}=setup();
+ const id='abbcd123-1234-1234-1234-123456789abc';
+ await expect(flow.send(email,true,'bad!')).rejects.toThrow('Account ID');
+ expect(auth.signInWithOtp).not.toHaveBeenCalled();
+ await flow.send(email,true,' '+id.toUpperCase()+' ');
+ expect(auth.signInWithOtp.mock.calls[0][0].options.data.moments_inviter).toBe(id);
+ const login=setup();
+ await login.flow.send(email,false,id);
+ expect(login.auth.signInWithOtp.mock.calls[0][0].options.data).toBeUndefined();
+});
+
+test('custom inviter is checked before signup and nonexistent IDs are rejected',async()=>{
+ const {auth}=setup();
+ const rpc=vi.fn().mockResolvedValueOnce({data:false}).mockResolvedValueOnce({data:true});
+ const flow=emailFlow({auth,rpc} as unknown as SupabaseClient);
+ await expect(flow.send(email,true,'NoSuchFriend')).rejects.toThrow('not found');
+ expect(auth.signInWithOtp).not.toHaveBeenCalled();
+ await flow.send(email,true,'LittleCloud');
+ expect(rpc).toHaveBeenLastCalledWith('valid_inviter',{candidate:'littlecloud'});
+ expect(auth.signInWithOtp.mock.calls[0][0].options.data.moments_inviter).toBe('littlecloud');
 });

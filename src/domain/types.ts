@@ -87,6 +87,13 @@ export interface MomentsState {
   sessionStart?:{xp:number;ids:string[]};
   badgeMode?: string;
   joined?: string;
+  rosterVersion?:number;
+  triedChimes?:string[];
+  backgrounds?:string[];
+  seasons?:string[];
+  equippedSince?:number;
+  pairUsed?:boolean;
+  reviewedHistory?:boolean;
   nicknameChanges?: number;
   equipped?: string[];
   usedDark?: boolean;

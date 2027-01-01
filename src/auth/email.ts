@@ -1,3 +1,4 @@
+import { accountIdPattern, validCustomId } from './userId';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseClient } from '../infrastructure/supabase/client';
 
@@ -22,7 +23,10 @@ export function emailFlow(client: SupabaseClient | null) {
   return {
     current,
     remaining: () => Math.max(0, Math.ceil((resendAt - Date.now()) / 1000)),
-    async send(input: string, signup: boolean) {
+    async send(input: string, signup: boolean, friendId = '') {
+      const inviter=signup ? friendId.trim().toLowerCase() : '';
+      if(inviter && !accountIdPattern.test(inviter) && !validCustomId(inviter))
+        throw Error('Enter a custom ID or full Account ID, or leave it blank.');
       const email = normalizeEmail(input);
       if (!client) throw Error('Email is unavailable in this guest preview.');
       if (Date.now() < resendAt) throw Error('Please wait a minute before requesting another code.');
@@ -30,13 +34,20 @@ export function emailFlow(client: SupabaseClient | null) {
       if (user && !user.is_anonymous && (!signup || user.email || !user.phone))
         throw Error('Sign out before switching accounts.');
       const owner = signup ? user?.id : undefined;
+      if(inviter && inviter===user?.id) throw Error('Use a friend’s Account ID, not your own.');
+      if(inviter){
+        const {data,error}=await client.rpc('valid_inviter',{candidate:inviter});
+        if(error)throw Error('Could not check the referral. Reconnect and try again.');
+        if(!data)throw Error('Friend ID not found. Check the ID or leave it blank.');
+      }
+      const referral = inviter ? {moments_inviter:inviter} : {};
       const started = pending?.email === email && pending.signup === signup ? pending.started : Date.now();
       const { error } = owner
-        ? await client.auth.updateUser({ email })
+        ? await client.auth.updateUser({ email, ...(inviter ? {data:referral} : {}) })
         : await client.auth.signInWithOtp({ email, options: {
             shouldCreateUser: signup,
             // This import marker identifies the registration attempt, never an auth credential.
-            ...(signup ? { data: { moments_registration: started } } : {}),
+            ...(signup ? { data: { moments_registration: started, ...referral } } : {}),
           } });
       if (error) {
         if (error.status === 429) {

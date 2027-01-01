@@ -148,13 +148,8 @@ type Props = {
 };
 export function ProgressCards({ state, today, dark, width, still, onStreak, onHistory, onDetails }: Props) {
   const level = getLevelProgress(state.xp);
-  // A fractional threshold is reached at the next whole XP point.
-  const target = Math.ceil(level.nextLevelXp);
-  const lifetimePercent = level.isMaxLevel ? 100 : 100 * level.currentXp / target;
-  const total = level.currentXp.toLocaleString('en-US');
-  const xpLabel = level.isMaxLevel
-    ? total + ' XP · Max level'
-    : total + ' / ' + target.toLocaleString('en-US') + ' XP';
+  const lifetimePercent = 100 * level.currentXp / level.nextLevelXp;
+  const xpLabel = level.currentXp.toLocaleString('en-US') + ' / ' + level.nextLevelXp.toLocaleString('en-US') + ' XP';
   const palette = useCardPalette(dark);
   const { ink } = palette;
   const small = width < 320;
@@ -192,8 +187,8 @@ export function ProgressCards({ state, today, dark, width, still, onStreak, onHi
         </View>
         <View
           accessibilityRole="progressbar"
-          accessibilityLabel={level.isMaxLevel ? 'Lifetime XP' : 'Lifetime XP toward Level ' + (level.level + 1)}
-          accessibilityValue={{ min: 0, max: target, now: level.currentXp, text: xpLabel }}
+          accessibilityLabel={'Lifetime XP toward Level ' + (level.level + 1)}
+          accessibilityValue={{ min: 0, max: level.nextLevelXp, now: level.currentXp, text: xpLabel }}
           style={{
             ...edge,
             ...glow(palette.accent),

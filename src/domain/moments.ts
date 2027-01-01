@@ -376,7 +376,7 @@ export function getCompletionSummary(state: MomentsState) {
     day,
     levelProgress: progress,
     xpToNext: progress.xpRemaining,
-    nextLevelHint: progress.isMaxLevel ? 99 : progress.level + 1,
+    nextLevelHint: progress.level + 1,
     streakFreezeCapacity: getStreakFreezeCapacity(progress.level),
     nextStreakFreezeUnlockLevel: getNextStreakFreezeUnlockLevel(progress.level),
     rewardCooldowns: getRewardCooldownSnapshot(state.rewardCooldowns, Date.now()),

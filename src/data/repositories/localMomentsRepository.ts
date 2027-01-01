@@ -6,12 +6,13 @@ import type { MomentsRepository } from './momentsRepository';
 const DEFAULT = 'moments-state-v1';
 
 async function readStoredState(KEY: string): Promise<MomentsState> {
-  try {
+  {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return createInitialState();
-    return hydrateLegacyState(JSON.parse(raw));
-  } catch {
-    return createInitialState();
+    const parsed=JSON.parse(raw);
+    if(parsed.rosterVersion!==2 && !(await AsyncStorage.getItem(KEY+":before-roster-v2")))
+      await AsyncStorage.setItem(KEY+":before-roster-v2",raw);
+    return hydrateLegacyState(parsed);
   }
 }
 

@@ -282,9 +282,9 @@ export function Rewards({ banner, receipt: r, id, still, dark, ink, accent, deep
           <View style={{ ...card, alignItems: 'center', gap: compact ? 5 : 12, padding: compact ? 9 : 14 }}>
             <Image source={scenery[b.id]} resizeMode="cover" style={{ width: '100%', height: previewHeight, borderRadius: 16 }} />
             {label(b.name, 23)}
-            {matchingChime(stage.id) && (
+            {(stage.id==='lily'||matchingChime(stage.id)) && (
               <View style={{ backgroundColor: dark ? '#45325d' : '#ffefc5', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 5 }}>
-                {label('♫  ' + companions[stage.id].name + ' chime unlocked!', 16)}
+                {label('♫  ' + (stage.id==='lily'?'Namaste':companions[stage.id].name) + ' chime unlocked!', 16)}
               </View>
             )}
             <View style={{ ...row, justifyContent: 'center' }}>

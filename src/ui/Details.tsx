@@ -15,7 +15,7 @@ export const Badge = memo(function Badge({
   locked?: boolean;
   size?: number;
 }) {
-  const companionId = id.startsWith('companion-') ? (id.slice(10) as CompanionId) : undefined;
+  const companionId = id.startsWith('companion-') && id.slice(10) in companions ? (id.slice(10) as CompanionId) : undefined;
   const companion = companionId && companions[companionId];
   const collection = id === 'complete-companion-collection';
   if (companion || collection) {

@@ -39,12 +39,12 @@ test('hidden mode badges trigger once and nickname changes accumulate', () => {
   s.nicknameChanges = 3;
   reconcile(s);
   reconcile(s);
-  expect(s.xp).toBe(66);
+  expect(s.xp).toBe(331);
   expect(s.level).toBe(1);
 });
 test('collector excludes itself and ignores unrelated legacy achievements', () => {
   const s = createInitialState();
-  s.achievements = awards.slice(0, 48).map((a) => ({ ...a, unlockedAt: '' }));
+  s.achievements = awards.slice(0, 21).map((a) => ({ ...a, unlockedAt: '' }));
   s.achievements.push({ id: 'legacy', title: 'Legacy', unlockedAt: '' });
   reconcile(s);
   expect(s.achievements.some((a) => a.id === 'the-collector')).toBe(false);

@@ -15,7 +15,7 @@ test('every badge has exactly one chapter and an accessible section', () => {
 });
 test('every companion has a portrait badge, solo banner and bio', () => {
   for (const id of Object.keys(rules) as (keyof typeof rules)[]) {
-    const chapter = rules[id][2] === 'code' ? chapters[3] : chapters[0];
+    const chapter = rules[id][2] === 'code' ? chapters[4] : chapters[0];
     expect(chapter.badges.some(a => a.id === 'companion-' + id)).toBe(true);
     expect(banners.find(b => b.id === id)?.cast).toEqual([id]);
     expect(bios[id]).toBeTruthy();

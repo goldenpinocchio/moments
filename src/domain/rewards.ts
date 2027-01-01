@@ -1,5 +1,6 @@
 import type { CompanionId } from '../../assets/companions/catalog';
 import { catalog, reconcile } from './achievements';
+import {season} from './patterns';
 import { earned } from './companions';
 import { finishMeditation, recordBreathAttempt } from './moments';
 import { getLevelFromXp } from './progression';
@@ -37,7 +38,7 @@ function additions(old: ReturnType<typeof baseline>, next: MomentsState): Stage[
     .filter((key) => key.startsWith('companion-'))
     .map((key) => key.slice(10) as CompanionId);
   for (const badge of fresh)
-    if (badge.id.startsWith('companion-')) {
+    if (badge.id.startsWith('companion-') && badge.xp===0) {
       const id = badge.id.slice(10) as CompanionId;
       owned.push(id);
       const duos = banners
@@ -86,6 +87,8 @@ export function equip(s: MomentsState, id: CompanionId) {
   const next = {
     ...s,
     companion: id,
+    equippedSince: Date.now(),
+    seasons:[...new Set([...(s.seasons??[]),season(s)+':'+id])],
     equipped,
     returnedToLily: s.returnedToLily || (id === 'lily' && equipped.length >= 6),
   };
@@ -96,7 +99,10 @@ export function equip(s: MomentsState, id: CompanionId) {
 }
 export function equipBanner(state: MomentsState, banner: Banner) {
   if (state.bannerId === banner.id || !canUse(banner, earned(state))) return state;
-  return { ...state, bannerId: banner.id };
+  const next={...state,bannerId:banner.id,pairUsed:state.pairUsed||banner.cast.length===2,
+    backgrounds:[...new Set([...(state.backgrounds??[]),banner.id])]};
+  reconcile(next);
+  return next;
 }
 
 // The receipt is a read-only accounting of completed work. An old tap cannot skip a later page.
@@ -115,6 +121,16 @@ export function advance(s: MomentsState, index: number, use = false): MomentsSta
     ...next,
     receipt: index + 1 < pending.stages.length ? { ...pending, index: index + 1 } : undefined,
   };
+}
+
+// A new profile already owns Lily and the first badge after reconciliation.
+export function welcome(s: MomentsState) {
+  if(s.welcomed || s.receipt || s.activeSessionId || s.activityRecords.length || s.userName!=='Guest') return s;
+  const stages = additions({xp:0,ids:[]},s);
+  if(!stages.length)return s;
+  const receipt:Receipt={source:'welcome',beforeXP:0,afterXP:s.xp,beforeMinutes:0,afterMinutes:0,
+    breath:false,index:0,stages};
+  return {...s,welcomed:true,receipt};
 }
 
 export function accountReveals(old: MomentsState, next: MomentsState, fromGallery = false) {

@@ -23,11 +23,12 @@ test('new profile, nickname, referral and saved achievements', () => {
   expect(unlock(s)).toEqual(['wisp']);
 });
 test.each([
-  [2, 'sprout'],
-  [3, 'mochi'],
-  [8, 'fern'],
-  [20, 'dew'],
-  [35, 'taro'],
+  [5, 'sprout'],
+  [10, 'mochi'],
+  [20, 'fern'],
+  [25,'bloom'],
+  [30, 'dew'],
+  [40, 'taro'],
   [50, 'piko'],
 ] as const)('level %i unlocks %s', (level, id) => {
   const s = createInitialState();
@@ -43,22 +44,23 @@ test('short session stays unearned after reload; validated evening sessions coun
   s.timeZone = 'America/New_York';
   finishMeditation(s, startMeditation(s, 'countdown', 5).id);
   expect(earned(hydrateLegacyState(JSON.parse(JSON.stringify(s))))).toEqual(['lily']);
-  for (let i = 1; i <= 10; i++) {
+  for (let i = 1; i <= 60; i++) {
+    vi.advanceTimersByTime(86400000-61000);
     const session = startMeditation(s, 'countup');
     vi.advanceTimersByTime(61000);
     finishMeditation(s, session.id);
-    expect(earned(s)).toContain('sol');
-    expect(earned(s).includes('pebble')).toBe(i >= 5);
-    expect(earned(s).includes('luna')).toBe(i >= 5);
+    expect(earned(s)).not.toContain('sol');
+    expect(earned(s).includes('pebble')).toBe(i >= 60);
+    expect(earned(s).includes('luna')).toBe(i >= 15);
   }
   s.timeZone = 'America/Los_Angeles';
   expect(earned(s)).not.toContain('luna');
 });
-test('five complete breaths regardless of XP cooldown', () => {
+test('ten complete breaths regardless of XP cooldown', () => {
   const s = createInitialState();
-  for (let i = 1; i <= 5; i++) {
+  for (let i = 1; i <= 10; i++) {
     recordBreathAttempt(s);
-    expect(earned(s).includes('ripple')).toBe(i === 5);
+    expect(earned(s).includes('ripple')).toBe(i === 10);
   }
 });
 test('a gap breaks a streak and earned streak rewards persist', () => {
@@ -71,8 +73,8 @@ test('a gap breaks a streak and earned streak rewards persist', () => {
     vi.advanceTimersByTime(60000);
     finishMeditation(s, m.id);
     unlock(s);
-    expect(earned(s).includes('ember')).toBe(day >= 7);
-    expect(earned(s).includes('bloom')).toBe(day >= 119);
+    expect(earned(s).includes('ember')).toBe(s.longestStreak>=30);
+    expect(earned(s).includes('bloom')).toBe(s.xp>=getLevelThreshold(25));
   }
   vi.advanceTimersByTime(3 * 86400000);
   recordBreathAttempt(s);
@@ -80,5 +82,5 @@ test('a gap breaks a streak and earned streak rewards persist', () => {
   vi.advanceTimersByTime(5 * 86400000);
   recordBreathAttempt(s);
   expect(s.currentStreak).toBe(1);
-  expect(earned(s)).toContain('bloom');
+  expect(earned(s)).toContain('ember');
 });

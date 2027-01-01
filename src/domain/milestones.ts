@@ -1,10 +1,18 @@
 import type { CompanionId } from '../../assets/companions/catalog';
 import awards from './awards.json';
-import { companionMetrics, earned, referralSessions, rules } from './companions';
-import { getLevelProgress } from './progression';
+import { companionMetrics, earned, rules } from './companions';
+import { getLevelProgress, getMeditationPresetRewardXp } from './progression';
+import { dateKeyFor } from './time';
 import type { MomentsState } from './types';
 
-type Metric = 'sessions' | 'breaths' | 'level' | 'minutes' | 'evenings';
+// Only suggest goals reachable through the practice buttons. Secrets, signup,
+// seasonal and customization rewards remain discoveries in the Badge Book.
+const units = {
+  sessions: 'meditation', breaths: 'guided breath', minutes: 'minute',
+  days: 'practice day', streak: 'day', mornings: 'morning', evenings: 'evening', level: 'level',
+};
+type Metric = keyof typeof units;
+type Badge = typeof awards[number];
 
 export interface Milestone {
   id: string;
@@ -12,80 +20,96 @@ export interface Milestone {
   target: number;
   current: number;
   companion?: CompanionId;
+  badge?: Badge;
   title: string;
   detail: string;
   percent: number;
 }
 
-const nearby = { sessions: 5, breaths: 100, minutes: 20, evenings: 2, level: 1 };
-
-function targets(metric: 'sessions' | 'breaths', extra: number[]) {
-  const badges = awards.filter(a => a.metric === metric && !a.hidden).map(a => a.target);
-  return [...new Set([...badges, ...extra])].sort((a, b) => a - b);
-}
-
-const ladder = {
-  sessions: targets('sessions', [5, 25, 50, 100, 200]),
-  breaths: targets('breaths', [10, 750, 1000]),
-};
-
 export function selectMilestone(state: MomentsState, activeId = state.activeMilestoneId): Milestone {
   const metrics = companionMetrics(state);
   const owned = earned(state, metrics);
+  const unlocked = new Set(state.achievements.map(a => a.id));
   const level = getLevelProgress(state.xp);
-  const candidates: Milestone[] = [];
+  const current = { ...metrics, days: new Set(state.streakDates).size, streak: state.currentStreak };
+  const now = new Date();
+  const today = dateKeyFor(now, state.timeZone);
+  const fmt = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit', hourCycle: 'h23', timeZone: state.timeZone,
+  });
+  const hour = Number(fmt.format(now));
+  const inWindow = (metric: Metric, h: number) =>
+    metric === 'mornings' ? h >= 4 && h < 9 : h >= 19;
+  const goals = new Map<Metric, Milestone>();
 
-  function goal(metric: Metric, target: number, companion?: CompanionId): Milestone {
-    const current = metrics[metric];
-    const left = target - current;
-    const unit = { sessions: 'meditation', breaths: 'guided breath', minutes: 'minute',
-      evenings: 'evening meditation', level: 'level' }[metric];
-    const count = left + ' more ' + unit + (left === 1 ? '' : 's');
-    const name = companion && rules[companion][0];
-    const title = name ? 'Unlock ' + name : metric === 'level' ? 'Reach Level ' + target
-      : target.toLocaleString() + (metric === 'sessions' ? ' meditations' : ' guided breaths');
-    const detail = metric === 'level' ? Math.ceil(level.xpRemaining) + ' XP to Level ' + target
-      : metric === 'evenings' ? count + ' after 8 PM'
+  function consider(metric: Metric, target: number, badge?: Badge, companion?: CompanionId) {
+    const value = current[metric];
+    const previous = goals.get(metric);
+    if (value >= target || (previous && previous.target < target)) return;
+    if (metric === 'level' && target !== level.level + 1) return;
+    if (metric === 'streak' && state.longestStreak >= target) return;
+    if ((metric === 'days' || metric === 'streak') && state.streakDates.includes(today)) return;
+    if (metric === 'mornings' || metric === 'evenings') {
+      if (!inWindow(metric, hour) || !value) return;
+      if (state.activityRecords.some(r => r.activityType === 'meditation' &&
+        dateKeyFor(new Date(r.completedAt), state.timeZone) === today &&
+        inWindow(metric, Number(fmt.format(new Date(r.completedAt)))))) return;
+    }
+    if (previous?.target === target) {
+      badge ??= previous.badge;
+      companion ??= previous.companion;
+    }
+    const left = target - value;
+    const count = left + ' more ' + units[metric] + (left === 1 ? '' : 's');
+    const detail = metric === 'level' ? level.xpRemaining + ' XP to Level ' + target
+      : metric === 'evenings' ? count + ' from 7 PM to midnight'
+      : metric === 'mornings' ? count + ' from 4 to 9 AM'
       : metric === 'minutes' ? 'Meditate for ' + left + ' more min'
+      : metric === 'streak' ? count + ' for a ' + target + '-day streak'
       : count;
-    return {
+    goals.set(metric, {
       id: companion ? 'companion:' + companion : metric + ':' + target,
-      metric, target, current, companion, title, detail,
-      percent: metric === 'level' ? level.progressPercent : 100 * current / target,
-    };
+      metric, target, current: value, companion, badge,
+      title: companion ? 'Unlock ' + rules[companion][0] : badge?.title ?? 'Reach Level ' + target,
+      detail, percent: metric === 'level' ? level.progressPercent : 100 * value / target,
+    });
   }
 
+  for (const badge of awards) {
+    if (!badge.hidden && !unlocked.has(badge.id) && Object.hasOwn(units, badge.metric))
+      consider(badge.metric as Metric, badge.target, badge);
+  }
   for (const id of Object.keys(rules) as CompanionId[]) {
-    if (owned.includes(id)) continue;
-    const [, , rule, threshold] = rules[id];
-    if (rule === 'default' || rule === 'nickname' || rule === 'code' || rule === 'streak') continue;
-    const metric = rule === 'referral' ? 'sessions' : rule;
-    const target = rule === 'referral' ? referralSessions : threshold;
-    const remaining = target - metrics[metric];
-    const range = metric === 'breaths' ? 3 : nearby[metric];
-    if (remaining > 0 && remaining <= range) candidates.push(goal(metric, target, id));
+    const [, , metric, target] = rules[id];
+    if (!owned.includes(id) && Object.hasOwn(units, metric))
+      consider(metric as Metric, target, undefined, id);
   }
-  candidates.sort((a, b) => b.percent - a.percent);
-  for (const metric of ['sessions', 'breaths'] as const) {
-    const target = ladder[metric].find(value => value > metrics[metric]);
-    if (!target) continue;
-    // Reserve the full 100-breath window for long-term targets.
-    const range = metric === 'breaths' ? Math.min(nearby.breaths, Math.max(5, Math.ceil(target / 5))) : nearby.sessions;
-    if (target - metrics[metric] <= range) candidates.push(goal(metric, target));
+  // A real next level always exists, even after the last named badge.
+  consider('level', level.level + 1);
+
+  // Compare effort in practices, not raw counts of minutes vs sessions.
+  // A nearby unlock takes priority. Keep a saved target within the same
+  // priority band, but don't let an idle track hide a one-practice finish.
+  function rank(g: Milestone) {
+    const left = g.target - g.current;
+    const steps = g.metric === 'level' ? Math.ceil(level.xpRemaining / getMeditationPresetRewardXp(5))
+      : g.metric === 'minutes' ? Math.ceil(left / 5) : left;
+    if (g.companion && steps === 1) return 0;
+    if (g.badge && steps === 1) return 1;
+    if (g.metric === 'level' && level.progressPercent >= 90) return 2;
+    if (g.companion && steps <= 3) return 2;
+    if (g.badge && steps <= 5 && (g.current > 0 || !metrics.sessions && !metrics.breaths)) return 3;
+    if (g.badge && g.percent >= 80 && steps <= 20) return g.id === activeId ? 3 : 4;
+    return g.metric === 'level' ? 5 : 6;
   }
-  if (!level.isMaxLevel && !candidates.some(c => c.metric === 'level')) {
-    candidates.push(goal('level', level.level + 1));
-  }
-  // Keep a practice goal available even after the final level and catalog targets.
-  if (!candidates.length) {
-    candidates.push(goal('sessions', (Math.floor(metrics.sessions / 5) + 1) * 5));
-  }
-  return candidates.find(c => c.id === activeId) ?? candidates[0];
+  return [...goals.values()].sort((a,b) => rank(a) - rank(b)
+    || Number(b.id === activeId) - Number(a.id === activeId)
+    || b.percent - a.percent)[0];
 }
 
 export function milestoneReached(goal: Milestone, state: MomentsState) {
   if (goal.companion) return earned(state).includes(goal.companion);
-  if (goal.metric === 'level') return getLevelProgress(state.xp).level >= goal.target;
-  return goal.metric === 'sessions' ? state.lifetimeStats.meditationSessions >= goal.target
-    : state.lifetimeStats.checkIns >= goal.target;
+  if (goal.badge && state.achievements.some(a => a.id === goal.badge!.id)) return true;
+  if (goal.metric === 'days') return new Set(state.streakDates).size >= goal.target;
+  return companionMetrics(state)[goal.metric] >= goal.target;
 }

@@ -13,7 +13,7 @@ const center = {alignItems:'center',justifyContent:'center'} as const;
 const plum = '#341944';
 const fill = StyleSheet.absoluteFill;
 const shadow = {shadowColor:'#43125e',shadowOpacity:.22,shadowRadius:7,shadowOffset:{width:0,height:4},elevation:4};
-const icons = [PawPrint,Flower2,Sprout,MoonStar];
+const icons = [PawPrint,Flower2,Sprout,Star,MoonStar];
 const label = (value:string,size=16,color=plum,bold=true) =>
   <Text style={{fontFamily:bold?'Nunito_900Black':'Nunito_700Bold',fontSize:size,color,textAlign:'center'}}>{value}</Text>;
 
@@ -62,7 +62,7 @@ export function BadgeBook({won,back,dark,width,scrollTop}:{scrollTop:()=>void;wo
   const paper = dark?'#342540':'#fff6e8';
   const small = width<350;
   const group = chapter?.sections[tab];
-  const visible = list.filter(a=>index==='all'||a.section===group).sort((a,b)=>Number(won.has(b.id))-Number(won.has(a.id)));
+  const visible = list.filter(a=>index==='all'||a.section===group).sort((a,b)=>group==='companions'?0:Number(won.has(b.id))-Number(won.has(a.id)));
   const title = (a:Entry)=>a.hidden&&!won.has(a.id)?'Mystery badge':a.title;
   const cols = group==='companions'&&!small?5:small?3:4;
   const size = Math.min(64,Math.floor((width-42)/cols)-8);
