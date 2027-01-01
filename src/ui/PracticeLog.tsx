@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SvgXml } from 'react-native-svg';
-import React, { useMemo, useState } from 'react';
-import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Flower2, Snowflake, Wind } from 'lucide-react-native';
 import { companions } from '../../assets/companions/catalog';
 import { dateKeyFor } from '../domain/time';
@@ -53,7 +53,27 @@ const fire = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <path d="M67 13l3-9M78 21l8-7M84 32l10-3" stroke="#ff9020" stroke-width="6" stroke-linecap="round"/>
 </svg>`;
 
-export function StreakCalendar({ state, ink, dark, today }: Props) {
+function Twinkle({ delay }: { delay: number }) {
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.delay(delay),
+      Animated.timing(pulse, { toValue: 1, duration: 430, useNativeDriver: true, isInteraction: false }),
+      Animated.timing(pulse, { toValue: 0, duration: 680, useNativeDriver: true, isInteraction: false }),
+      Animated.delay(2200 - delay),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [delay, pulse]);
+  return (
+    <Animated.View pointerEvents="none" style={{ position: 'absolute', top: -5, right: 3, opacity: pulse,
+      transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1.2] }) }] }}>
+      <SvgXml width={13} height={13} xml={'<svg viewBox="0 0 16 16"><path fill="white" stroke="#ffbb29" d="M8 0Q9 7 16 8Q9 9 8 16Q7 9 0 8Q7 7 8 0"/></svg>'} />
+    </Animated.View>
+  );
+}
+
+export function StreakCalendar({ state, ink, dark, today, still }: Props & { still: boolean }) {
   const { width, height } = useWindowDimensions();
   const small = width < 360 || height < 650;
   const scale = Math.min(1.1, width / 390, height / 730);
@@ -116,14 +136,19 @@ export function StreakCalendar({ state, ink, dark, today }: Props) {
             const left = active && col > 0 && dates.has(key(day-1)) ? 0 : 20;
             const right = active && col < 6 && dates.has(key(day+1)) ? 0 : 20;
             const friend = state.streakCompanions[date];
-            return <LinearGradient key={col} colors={active ? ['#ffe6a6','#ffcb65'] : frozen ? ['#e1faff','#97d4ff'] : ['transparent','transparent']}
+            return <LinearGradient key={col} colors={active ? ['#ffdc63','#ffac36','#ff8925','#ffbf3d'] : frozen ? ['#e1faff','#97d4ff'] : ['transparent','transparent']}
               style={{flex: 1, height: '92%', maxHeight: 34, borderTopLeftRadius: left, borderBottomLeftRadius: left,
-                borderTopRightRadius: right, borderBottomRightRadius: right}}>
+                borderTopRightRadius: right, borderBottomRightRadius: right,
+                ...(active && { borderColor: '#ffe892', borderTopWidth: 2, borderBottomWidth: 2,
+                  borderLeftWidth: left ? 2 : 0, borderRightWidth: right ? 2 : 0 }) }}>
+              {active && <View pointerEvents="none" style={{ position: 'absolute', top: 1, left: left ? 7 : 0,
+                right: right ? 7 : 0, height: 3, borderRadius: 2, backgroundColor: '#ffffff69' }} />}
+              {active && !still && (left || day % 3 === 0) ? <Twinkle delay={(day * 743) % 2100} /> : null}
               <View style={{ ...center, flex: 1, flexDirection: 'row', borderRadius: 20,
                 borderWidth: date === today ? 2 : 0, borderColor: '#cb5200' }}>
                 {frozen ? <Snowflake size={14*scale} color="#0669b1" /> :
-                  active && friend && <DayMark date={date} state={state} size={15*scale} />}
-                <Text style={type(active || frozen ? '#301537' : ink, 17*scale)}>{day}</Text>
+                  active && friend && <DayMark date={date} state={state} size={(small ? 11 : 14)*scale} />}
+                <Text style={type(active || frozen ? '#301537' : ink, (active && friend ? 15 : 17)*scale)}>{day}</Text>
               </View>
             </LinearGradient>;
           })}

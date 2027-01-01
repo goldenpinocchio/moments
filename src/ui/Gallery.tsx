@@ -1,6 +1,6 @@
 import { GlowButton } from './GlowButton';
 import { palette } from './Atmosphere';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, Image, type LayoutChangeEvent } from 'react-native';
 import { Check, LockKeyhole, PawPrint, Images } from 'lucide-react-native';
 import {
@@ -25,6 +25,7 @@ export function Gallery({
   card,
   soft,
   onEquip,
+  onPreview,
   scrollTop,
 }: {
   onLayout: (event: LayoutChangeEvent) => void;
@@ -37,6 +38,7 @@ export function Gallery({
   ink: string;
   card: string;
   soft: string;
+  onPreview: (banner?: Banner) => void;
   onEquip: (id: CompanionId, banner: Banner) => void;
   scrollTop: () => void;
 }) {
@@ -47,6 +49,10 @@ export function Gallery({
   const [locked, setLocked] = useState<Banner>();
   const gallery = mode === 'Banners';
   const scene = (gallery && locked) || draftBanner || equipped;
+  useEffect(() => {
+    onPreview(scene);
+    return () => onPreview(undefined);
+  }, [scene, onPreview]);
   const friend = (!gallery && locked ? locked.cast[0] : draftFriend) ?? selected;
   const available = canUse(scene, owned) && owned.includes(friend);
   const active = equipped.id === scene.id && selected === friend;

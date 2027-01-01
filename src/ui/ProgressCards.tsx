@@ -174,14 +174,13 @@ export function ProgressCards({ state, today, dark, width, still, onStreak, onHi
   return (
     <>
       <LinearGradient colors={palette.surface} style={panel}>
-        <View style={row}>
+        <View style={{ ...row, flexWrap: 'wrap', columnGap: 6, rowGap: 1 }}>
           <View style={{ ...row, gap: 4 }}>
             {text('Level ' + level.level, small ? 21 : 25)}
             <Leaf size={20} color="#75bd46" fill="#ace54c" />
             <Sparkles color="#ffbd18" fill="#ffe955" size={17} />
           </View>
-          <Text numberOfLines={1} adjustsFontSizeToFit
-            style={{ flexShrink: 1, marginLeft: 6, fontSize: 15, fontFamily: 'Nunito_900Black', color: ink, textAlign: 'right' }}>
+          <Text style={{ marginLeft: 'auto', fontSize: small ? 14 : 15, fontFamily: 'Nunito_900Black', color: ink, textAlign: 'right' }}>
             {xpLabel}
           </Text>
         </View>

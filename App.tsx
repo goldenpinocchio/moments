@@ -1,3 +1,4 @@
+import { useTimerAlert } from './src/ui/useTimerAlert';
 import { UserIdRow } from './src/ui/UserIdRow';
 import { MilestoneCard } from './src/ui/MilestoneCard';
 import { milestoneReached, selectMilestone, type Milestone } from './src/domain/milestones';
@@ -17,7 +18,7 @@ import { Gallery } from './src/ui/Gallery';
 import { InteractiveCompanion } from './src/ui/InteractiveCompanion';
 import { Panorama } from './src/ui/Panorama';
 import { Rewards } from './src/ui/Rewards';
-import { currentBanner } from './src/domain/banners';
+import { currentBanner, type Banner } from './src/domain/banners';
 import { advance, baseline, finishPractice, equip, equipBanner } from './src/domain/rewards';
 import { PawPrint, Pencil } from 'lucide-react-native';
 import { ClockWheel } from './src/ui/Details';
@@ -166,6 +167,7 @@ function PracticeApp() {
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [giftCode, setGiftCode] = useState('');
   const [giftMessage, setGiftMessage] = useState('');
+  const [galleryPreview, setGalleryPreview] = useState<Banner>();
   const [page, go] = useState<Page>('intro');
   const [accountNotice, setAccountNotice] = useState('');
   const [completedGoal, setCompletedGoal] = useState<Milestone>();
@@ -531,7 +533,9 @@ function PracticeApp() {
         sound('breath');
       }, 500);
     } else if (next.totalMinutes > state.totalMinutes) {
-      if (autoFinishCountdown) playFinish(finishChime);
+      if (autoFinishCountdown) {
+        if (!handledByTimerAlert()) playFinish(finishChime);
+      }
       else sound('tap');
     }
     setState(next);
@@ -596,6 +600,7 @@ function PracticeApp() {
   const available = useMemo(() => earned(state), [state]);
   const finishChoices = unlockedChimes(available, hasFart, !!state.unlocked70K);
   const finishChime = finishChoices.includes(prefs.chime) ? prefs.chime : defaults.chime;
+  const handledByTimerAlert = useTimerAlert(activeSession, finishChime, prefs.sound, isHydrated && preferencesLoaded);
   const selected = state.companion && available.includes(state.companion) ? state.companion : 'lily';
   const id = selected;
   // Preview the unlocked banner while the reward screen is open.
@@ -603,7 +608,10 @@ function PracticeApp() {
   const celebrating = stage?.kind === 'streak' || (stage?.kind === 'complete' &&
     state.receipt && (state.receipt.breath || state.receipt.afterMinutes > state.receipt.beforeMinutes));
   const preview = stage?.kind === 'collection' ? stage.id : undefined;
-  const banner = currentBanner(preview ?? state.bannerId, available);
+  const equippedBanner = currentBanner(state.bannerId, available);
+  const banner = page === 'companions' && galleryPreview
+    ? galleryPreview
+    : preview ? currentBanner(preview, available) : equippedBanner;
   const { accent, deep, background } = page === 'streak'
     ? { accent: '#b178ff', deep: '#692ca4', background: '#f0dcff' }
     : palette(banner);
@@ -1208,7 +1216,8 @@ function PracticeApp() {
               width={w - 40}
               selected={selected}
               owned={available}
-              equipped={banner}
+              equipped={equippedBanner}
+              onPreview={setGalleryPreview}
               still={still}
               ink={ink}
               card={card}
@@ -1335,7 +1344,7 @@ function PracticeApp() {
         return (
           <>
             {header(streakOrigin.current)}
-            <StreakCalendar state={state} today={todayKey} ink={ink} card={card} dark={dark} />
+            <StreakCalendar still={still} state={state} today={todayKey} ink={ink} card={card} dark={dark} />
           </>
         );
       case 'practiceDetails':

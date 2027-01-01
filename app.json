@@ -22,7 +22,29 @@
     },
     "experiments": { "baseUrl": "/moments" },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      ["expo-notifications", {
+        "sounds": [
+          "./assets/timer-alerts/timer_70k.wav",
+          "./assets/timer-alerts/timer_cloud.wav",
+          "./assets/timer-alerts/timer_fart.wav",
+          "./assets/timer-alerts/timer_namaste.wav",
+          "./assets/timer-alerts/timer_ripple.wav",
+          "./assets/timer-alerts/timer_bloom.wav",
+          "./assets/timer-alerts/timer_dew.wav",
+          "./assets/timer-alerts/timer_ember.wav",
+          "./assets/timer-alerts/timer_fern.wav",
+          "./assets/timer-alerts/timer_hi5fan.wav",
+          "./assets/timer-alerts/timer_luna.wav",
+          "./assets/timer-alerts/timer_mochi.wav",
+          "./assets/timer-alerts/timer_pebble.wav",
+          "./assets/timer-alerts/timer_piko.wav",
+          "./assets/timer-alerts/timer_sol.wav",
+          "./assets/timer-alerts/timer_sprout.wav",
+          "./assets/timer-alerts/timer_taro.wav",
+          "./assets/timer-alerts/timer_wisp.wav"
+        ]
+      }]
     ]
   }
 }
