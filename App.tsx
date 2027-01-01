@@ -1193,15 +1193,8 @@ function PracticeApp() {
               ink={ink}
               card={card}
               soft={soft}
-              onBanner={(b) => {
-                const next = equipBanner(state, b);
-                if (next !== state) {
-                  setState(next);
-                  sound('tap');
-                }
-              }}
-              onEquip={(c) => {
-                const next = accountReveals(state, equip(state, c), true);
+              onEquip={(c, b) => {
+                const next = accountReveals(state, equipBanner(equip(state, c), b), true);
                 setState(next);
                 sound(next.receipt ? 'unlock' : 'tap');
                 if (next.receipt) go('summary');

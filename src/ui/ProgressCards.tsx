@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SvgXml } from 'react-native-svg';
-import { ChevronRight, Clock, Timer, Leaf, Sparkles, Wind } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Clock, Timer, Leaf, Sparkles, Wind } from 'lucide-react-native';
 import { getLevelProgress } from '../domain/progression';
 import type { MomentsState } from '../domain/types';
 import { DayMark, groupDays } from './PracticeLog';
@@ -62,13 +62,15 @@ function Lotus({ ink }: { ink: string }) {
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function weekDates(today: string) {
+function weekDates(today: string, offset = 0) {
   const sunday = new Date(today + 'T00:00Z');
-  sunday.setUTCDate(sunday.getUTCDate() - sunday.getUTCDay());
+  sunday.setUTCDate(sunday.getUTCDate() - sunday.getUTCDay() + offset * 7);
   return weekdays.map((_, i) => new Date(sunday.getTime() + i * 86400000).toISOString().slice(0, 10));
 }
 
-function WeeklyPractice({ minutes, dark, width }: { minutes: number[]; dark: boolean; width: number }) {
+function WeeklyPractice({ minutes, dark, width, dates, offset, change }: {
+  dates: string[]; offset: number; change: (value: number) => void;
+  minutes: number[]; dark: boolean; width: number }) {
   const palette = useCardPalette(dark);
   const { ink } = palette;
   const step = Math.max(1, Math.ceil(Math.max(...minutes) / 6));
@@ -83,8 +85,21 @@ function WeeklyPractice({ minutes, dark, width }: { minutes: number[]; dark: boo
   return (
     <LinearGradient colors={palette.surface}
       style={{ ...edge, ...glow(palette.accent), padding: 12, paddingBottom: 13 }}>
-      {label('Weekly Practice', 20)}
-      <Text style={{ color: ink, fontSize: 13, fontFamily: 'Nunito_700Bold' }}>Meditation minutes (by day)</Text>
+      <View style={row}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Previous week"
+          style={{ padding: 9 }} onPress={() => change(offset - 1)}>
+          <ChevronLeft color={ink} size={24} />
+        </Pressable>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          {label('Weekly Practice', compact ? 17 : 20)}
+          {label(weekRange(dates), 13)}
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Next week"
+          disabled={offset === 0} accessibilityState={{ disabled: offset === 0 }}
+          style={{ padding: 9, opacity: offset === 0 ? 0.3 : 1 }} onPress={() => change(offset + 1)}>
+          <ChevronRight color={ink} size={24} />
+        </Pressable>
+      </View>
       <View style={{ marginLeft: axis, marginTop: 8, height: plotHeight + 21, borderRadius: 12,
         backgroundColor: dark ? '#ffffff12' : '#ffffff70' }}>
         {Array.from({ length: 7 }, (_, i) => (
@@ -324,7 +339,12 @@ export function ProgressCards({ state, today, dark, width, still, onStreak, onHi
 const months = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
 
-function practiceTotals(state: MomentsState, today: string) {
+function weekRange(dates: string[]) {
+  const format = (date: string) => months[Number(date.slice(5, 7)) - 1].slice(0, 3) + ' ' + Number(date.slice(8));
+  return format(dates[0]) + ' – ' + format(dates[6]) + ', ' + dates[6].slice(0, 4);
+}
+
+function practiceTotals(state: MomentsState, year: string, selectedMonth: number, dates: string[]) {
   // Older saves can contain daily summaries without individual practice records.
   const days = new Map(state.dayActivities.map(day => [day.dateKey, {
     minutes: day.meditationMinutes,
@@ -342,10 +362,9 @@ function practiceTotals(state: MomentsState, today: string) {
     days.set(date, total);
   }
 
-  const weekly = weekDates(today).map(date => days.get(date)?.minutes ?? 0);
+  const weekly = dates.map(date => days.get(date)?.minutes ?? 0);
   const monthly = months.map(() => 0);
-  const year = today.slice(0, 4);
-  const month = today.slice(0, 7);
+  const month = year + '-' + String(selectedMonth + 1).padStart(2, '0');
   let breaths = 0;
   let sessions = 0;
   for (const [date, day] of days) {
@@ -356,14 +375,20 @@ function practiceTotals(state: MomentsState, today: string) {
       sessions += day.sessions;
     }
   }
-  const minutes = monthly[Number(today.slice(5, 7)) - 1];
+  const minutes = monthly[selectedMonth];
   const average = sessions ? Number((minutes / sessions).toFixed(1)) : 0;
   return { weekly, monthly, year, minutes, breaths, sessions, average };
 }
 
 export function PracticeDetails({ state, today, dark, width }: Pick<Props, 'state' | 'today' | 'dark' | 'width'>) {
   const palette = useCardPalette(dark);
-  const totals = React.useMemo(() => practiceTotals(state, today), [state, today]);
+  const [offset, change] = React.useState(0);
+  const [selection, selectMonth] = React.useState<number>();
+  const selectedMonth = selection ?? Number(today.slice(5, 7)) - 1;
+  const year = today.slice(0, 4);
+  const dates = React.useMemo(() => weekDates(today, offset), [today, offset]);
+  const totals = React.useMemo(() => practiceTotals(state, year, selectedMonth, dates),
+    [state, year, selectedMonth, dates]);
   const maxMinutes = Math.max(1, ...totals.monthly);
   const small = width < 330;
   const panel = { ...edge, ...glow(palette.accent, 6), padding: small ? 8 : 11 };
@@ -380,9 +405,12 @@ export function PracticeDetails({ state, today, dark, width }: Pick<Props, 'stat
         <View style={{ flex: 1, borderLeftWidth: 1.5, borderColor: palette.accent,
           paddingLeft: small ? 6 : 10, marginLeft: 4 }}>
           <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...bold, fontSize: small ? 16 : 21, lineHeight: 23 }}>{value}</Text>
-          <Text style={{ color: palette.ink, fontFamily: 'Nunito_700Bold', fontSize: small ? 11 : 12, lineHeight: 14 }}>
-            {caption}
-          </Text>
+          {[caption, 'in ' + months[selectedMonth]].map(line => (
+            <Text key={line} numberOfLines={1} adjustsFontSizeToFit
+              style={{ color: palette.ink, fontFamily: 'Nunito_700Bold', fontSize: small ? 11 : 12, lineHeight: 14, height: 14 }}>
+              {line}
+            </Text>
+          ))}
         </View>
       </LinearGradient>
     );
@@ -390,14 +418,14 @@ export function PracticeDetails({ state, today, dark, width }: Pick<Props, 'stat
 
   return (
     <>
-      <WeeklyPractice minutes={totals.weekly} dark={dark} width={width} />
+      <WeeklyPractice dates={dates} offset={offset} change={change} minutes={totals.weekly} dark={dark} width={width} />
       <View style={{ flexDirection: 'row', gap: 7 }}>
-        {stat(<Wind {...icon} />, totals.breaths, 'breaths\nthis month')}
-        {stat(<Clock {...icon} />, totals.minutes, 'meditation minutes this month')}
+        {stat(<Wind {...icon} />, totals.breaths, 'breaths')}
+        {stat(<Clock {...icon} />, totals.minutes, 'minutes')}
       </View>
       <View style={{ flexDirection: 'row', gap: 7 }}>
-        {stat(<Lotus ink={palette.ink} />, totals.sessions, 'sessions\nthis month')}
-        {stat(<Timer {...icon} />, totals.average + (small ? 'm' : ' min'), 'average session\nthis month')}
+        {stat(<Lotus ink={palette.ink} />, totals.sessions, 'sessions')}
+        {stat(<Timer {...icon} />, totals.average + (small ? 'm' : ' min'), small ? 'avg. session' : 'average session')}
       </View>
       <LinearGradient colors={palette.surface} style={{ ...panel, gap: 6, paddingBottom: 15 }}>
         <View style={row}>
@@ -410,14 +438,18 @@ export function PracticeDetails({ state, today, dark, width }: Pick<Props, 'stat
           {months.map((name, index) => {
             const value = totals.monthly[index];
             return (
-              <View key={name} style={row} accessible accessibilityLabel={name + ', ' + value + ' minutes'}>
+              <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: index === selectedMonth }}
+                onPress={() => selectMonth(index)}
+                style={{ ...row, paddingVertical: 6, paddingHorizontal: 4, borderRadius: 8,
+                  backgroundColor: index === selectedMonth ? (dark ? '#ffffff30' : '#00000012') : 'transparent' }}
+                accessibilityLabel={name + ', ' + value + ' minutes'}>
                 <Text style={{ ...bold, fontSize: small ? 12 : 13, lineHeight: 16, width: small ? 74 : 84 }}>{name}</Text>
                 <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...bold, fontSize: 12, lineHeight: 16, width: 62 }}>{value} min</Text>
                 <View style={{ flex: 1, height: 9, backgroundColor: palette.track, borderRadius: 8 }}>
                   <LinearGradient colors={palette.bar} style={{ width: (100 * value / maxMinutes + '%') as `${number}%`,
                     height: '100%', borderRadius: 8 }} />
                 </View>
-              </View>
+              </Pressable>
             );
           })}
         </View>

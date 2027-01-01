@@ -25,7 +25,6 @@ export function Gallery({
   ink,
   card,
   soft,
-  onBanner,
   onEquip,
   scrollTop,
 }: {
@@ -39,18 +38,20 @@ export function Gallery({
   ink: string;
   card: string;
   soft: string;
-  onBanner: (b: Banner) => void;
-  onEquip: (id: CompanionId) => void;
+  onEquip: (id: CompanionId, banner: Banner) => void;
   scrollTop: () => void;
 }) {
   const [mode, setMode] = useState('Companions');
 
-  const [focus, select] = useState<Banner>();
+  const [draftBanner, setBanner] = useState<Banner>();
+  const [draftFriend, setFriend] = useState<CompanionId>();
+  const [locked, setLocked] = useState<Banner>();
   const gallery = mode === 'Banners';
-  const featured = focus ?? (gallery ? equipped : banners.find((b) => b.id === selected)!);
-  const available = canUse(featured, owned);
-  const active = gallery ? equipped.id === featured.id : selected === featured.id;
-  const who = featured.cast[0];
+  const scene = (gallery && locked) || draftBanner || equipped;
+  const friend = (!gallery && locked ? locked.cast[0] : draftFriend) ?? selected;
+  const available = canUse(scene, owned) && owned.includes(friend);
+  const active = equipped.id === scene.id && selected === friend;
+  const focus = locked ?? (gallery ? draftBanner : banners.find(b => b.id === draftFriend));
   const required = (b: Banner) => b.cast.map((c) => companions[c].name).join(' + ');
   const label = (text: string, size = 15, bold = true, color = ink) => (
     <Text
@@ -65,10 +66,13 @@ export function Gallery({
       {text}
     </Text>
   );
-  const scene = gallery ? featured : equipped;
-  const friend = gallery ? selected : who;
   const choose = (b: Banner) => {
-    select(b);
+    if (!canUse(b, owned)) setLocked(b);
+    else {
+      setLocked(undefined);
+      if (gallery) setBanner(b);
+      else setFriend(b.cast[0]);
+    }
     scrollTop();
   };
 
@@ -164,7 +168,7 @@ export function Gallery({
               accent={palette(scene).accent}
               deep={palette(scene).deep}
               still={still}
-              onPress={() => (gallery ? onBanner(featured) : onEquip(friend))}
+              onPress={() => onEquip(friend, scene)}
             >
               {label('Save', 16, true, 'white')}
             </GlowButton>
@@ -183,7 +187,7 @@ export function Gallery({
             onPress={() => {
               setMode(m);
 
-              select(undefined);
+              setLocked(undefined);
             }}
             style={{
               flex: 1,
