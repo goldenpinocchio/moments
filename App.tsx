@@ -1,7 +1,7 @@
 import { MilestoneCard } from './src/ui/MilestoneCard';
 import { milestoneReached, selectMilestone, type Milestone } from './src/domain/milestones';
 import { ProfileOverview } from './src/ui/ProfileOverview';
-import { ProgressCards } from './src/ui/ProgressCards';
+import { ProgressCards, PracticeDetails } from './src/ui/ProgressCards';
 import { Celebration } from './src/ui/Celebration';
 import { FreezeNotice } from './src/ui/FreezeNotice';
 import { StreakSky, StreakCalendar, PracticeHistory } from './src/ui/PracticeLog';
@@ -88,6 +88,7 @@ type Page =
   | 'summary'
   | 'account'
   | 'history'
+  | 'practiceDetails'
   | 'streak'
   | 'timezone';
 const appearanceKey = 'moments.appearance.v2';
@@ -1314,7 +1315,7 @@ function PracticeApp() {
             {header()}
             {landscape(1.15)}
             <ProgressCards state={state} today={todayKey} dark={dark} width={w - 40}
-              still={still} onStreak={jump('streak')} onHistory={jump('history')} />
+              still={still} onStreak={jump('streak')} onHistory={jump('history')} onDetails={jump('practiceDetails')} />
           </>
         );
       case 'streak':
@@ -1322,6 +1323,13 @@ function PracticeApp() {
           <>
             {header(streakOrigin.current)}
             <StreakCalendar state={state} today={todayKey} ink={ink} card={card} dark={dark} />
+          </>
+        );
+      case 'practiceDetails':
+        return (
+          <>
+            {header('progress')}
+            <PracticeDetails state={state} today={todayKey} dark={dark} width={w - 40} />
           </>
         );
       case 'history':
@@ -1744,7 +1752,7 @@ function PracticeApp() {
       : page === 'social'
         ? 'home'
         : page === 'streak' ? streakOrigin.current
-        : page === 'history'
+        : page === 'history' || page === 'practiceDetails'
           ? 'progress'
           : tabs.some((t) => t.key === page)
             ? page
@@ -1812,10 +1820,10 @@ function PracticeApp() {
               paddingHorizontal: page === 'streak' ? 13 : 20,
               paddingTop: page === 'streak' ? 6 : page === 'home' ? 8 : 16,
               paddingBottom: hide ? 16 + insets.bottom : page === 'edit' ? Math.round(hero * 0.53) : page === 'home' ? (compactHome ? 18 : 42) : 16,
-              gap: page === 'streak' ? (usableHeight < 640 ? 5 : 9) : page === 'profile' && usableHeight < 630 ? 4 : page === 'profile' || page === 'settings' ? 8 : page === 'companions' ? 5 : 12,
+              gap: page === 'practiceDetails' ? 8 : page === 'streak' ? (usableHeight < 640 ? 5 : 9) : page === 'profile' && usableHeight < 630 ? 4 : page === 'profile' || page === 'settings' ? 8 : page === 'companions' ? 5 : 12,
               justifyContent: hide
                 ? 'space-evenly'
-                : page === 'companions' || page === 'achievements' || page === 'history' || page === 'streak'
+                : page === 'companions' || page === 'achievements' || page === 'history' || page === 'practiceDetails' || page === 'streak'
                   ? 'flex-start'
                   : 'space-between',
             }}

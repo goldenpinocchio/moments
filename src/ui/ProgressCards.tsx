@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SvgXml } from 'react-native-svg';
-import { ChevronRight, Clock, Leaf, Sparkles, Wind } from 'lucide-react-native';
+import { ChevronRight, Clock, Timer, Leaf, Sparkles, Wind } from 'lucide-react-native';
 import { getLevelProgress } from '../domain/progression';
 import type { MomentsState } from '../domain/types';
 import { DayMark, groupDays } from './PracticeLog';
@@ -62,12 +62,18 @@ function Lotus({ ink }: { ink: string }) {
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+function weekDates(today: string) {
+  const sunday = new Date(today + 'T00:00Z');
+  sunday.setUTCDate(sunday.getUTCDate() - sunday.getUTCDay());
+  return weekdays.map((_, i) => new Date(sunday.getTime() + i * 86400000).toISOString().slice(0, 10));
+}
+
 function WeeklyPractice({ minutes, dark, width }: { minutes: number[]; dark: boolean; width: number }) {
   const palette = useCardPalette(dark);
   const { ink } = palette;
   const step = Math.max(1, Math.ceil(Math.max(...minutes) / 6));
   const axis = step >= 17 ? 51 : 41;
-  const plotHeight = 96;
+  const plotHeight = 90;
   const compact = width < 335;
   const label = (value: string, fontSize: number) => (
     <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: ink, fontSize, fontFamily: 'Nunito_900Black' }}>
@@ -76,7 +82,7 @@ function WeeklyPractice({ minutes, dark, width }: { minutes: number[]; dark: boo
   );
   return (
     <LinearGradient colors={palette.surface}
-      style={{ ...edge, ...glow(palette.accent), padding: 12, paddingBottom: 19 }}>
+      style={{ ...edge, ...glow(palette.accent), padding: 12, paddingBottom: 13 }}>
       {label('Weekly Practice', 20)}
       <Text style={{ color: ink, fontSize: 13, fontFamily: 'Nunito_700Bold' }}>Meditation minutes (by day)</Text>
       <View style={{ marginLeft: axis, marginTop: 8, height: plotHeight + 21, borderRadius: 12,
@@ -123,8 +129,9 @@ type Props = {
   still: boolean;
   onStreak: () => void;
   onHistory: () => void;
+  onDetails: () => void;
 };
-export function ProgressCards({ state, today, dark, width, still, onStreak, onHistory }: Props) {
+export function ProgressCards({ state, today, dark, width, still, onStreak, onHistory, onDetails }: Props) {
   const level = getLevelProgress(state.xp);
   // A fractional threshold is reached at the next whole XP point.
   const target = Math.ceil(level.nextLevelXp);
@@ -145,15 +152,7 @@ export function ProgressCards({ state, today, dark, width, still, onStreak, onHi
       {value}
     </Text>
   );
-  const sunday = new Date(today + 'T00:00Z');
-  sunday.setUTCDate(sunday.getUTCDate() - sunday.getUTCDay());
-  const dates = weekdays.map((_, i) => new Date(sunday.getTime() + i * 86400000).toISOString().slice(0, 10));
-  const history = new Map(groupDays(state));
-  const minutes = dates.map(date => {
-    const entries = history.get(date);
-    if (!entries) return state.dayActivities.find(day => day.dateKey === date)?.meditationMinutes ?? 0;
-    return entries.reduce((sum, entry) => sum + (entry.validatedDurationMinutes ?? 0), 0);
-  });
+  const dates = weekDates(today);
   const panel = {
     ...edge,
     ...glow(palette.accent),
@@ -233,75 +232,78 @@ export function ProgressCards({ state, today, dark, width, still, onStreak, onHi
           <Sprig right />
         </LinearGradient>
       </Pressable>
-      <WeeklyPractice minutes={minutes} dark={dark} width={width} />
-      <LinearGradient
-        colors={palette.frame}
-        style={{ ...edge, ...glow(palette.accent), padding: small ? 9 : 13 }}
-      >
-        <View
-          style={{
-            ...edge,
-            backgroundColor: palette.inset,
-            paddingHorizontal: small ? 12 : 17,
-            paddingBottom: 11,
-          }}
+      <Pressable accessibilityRole="button" accessibilityHint="View weekly and monthly practice details"
+        onPress={onDetails} style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
+        <LinearGradient
+          colors={palette.frame}
+          style={{ ...edge, ...glow(palette.accent), padding: small ? 9 : 13 }}
         >
-          <View style={{ ...row, alignSelf: 'center', marginTop: -10, marginBottom: 5 }}>
-            <View style={{ width: 29, height: 29, transform: [{ rotate: '-50deg' }] }}>
-              <Sprig />
-            </View>
-            <LinearGradient
-              colors={palette.surface}
-              style={{ ...glow(palette.accent), paddingHorizontal: 23, borderRadius: 22, paddingVertical: 2 }}
-            >
-              {text('All-time', 21)}
-            </LinearGradient>
-            <View style={{ width: 29, height: 29, transform: [{ rotate: '50deg' }] }}>
-              <Sprig right />
-            </View>
-          </View>
-          <View style={{ ...row, gap: 5 }}>
-            {[stats.meditationMinutes, stats.meditationSessions, stats.checkIns].map((n, i) => (
+          <View
+            style={{
+              ...edge,
+              backgroundColor: palette.inset,
+              paddingHorizontal: small ? 12 : 17,
+              paddingBottom: 11,
+            }}
+          >
+            <ChevronRight color={ink} size={22} style={{ position: 'absolute', right: 9, top: 1 }} />
+            <View style={{ ...row, alignSelf: 'center', marginTop: -10, marginBottom: 5 }}>
+              <View style={{ width: 29, height: 29, transform: [{ rotate: '-50deg' }] }}>
+                <Sprig />
+              </View>
               <LinearGradient
-                key={i}
                 colors={palette.surface}
-                style={{
-                  ...edge,
-                  ...glow(palette.accent, 7),
-                  borderRadius: 18,
-                  alignItems: 'center',
-                  flex: 1,
-                  paddingVertical: 7,
-                }}
+                style={{ ...glow(palette.accent), paddingHorizontal: 23, borderRadius: 22, paddingVertical: 2 }}
               >
-                <View
-                  style={{
-                    position: 'absolute',
-                    top: 4,
-                    left: 6,
-                    width: 19,
-                    height: 6,
-                    borderRadius: 10,
-                    backgroundColor: '#ffffff88',
-                    transform: [{ rotate: '-34deg' }],
-                  }}
-                />
-                {i === 0 ? (
-                  <Clock color={ink} size={25} strokeWidth={2.8} />
-                ) : i === 2 ? (
-                  <Wind color={ink} size={25} strokeWidth={2.8} />
-                ) : (
-                  <Lotus ink={ink} />
-                )}
-                {text(n, 22)}
-                {text(['minutes', 'sessions', 'breaths'][i], small ? 12 : 14)}
+                {text('All-time', 21)}
               </LinearGradient>
-            ))}
+              <View style={{ width: 29, height: 29, transform: [{ rotate: '50deg' }] }}>
+                <Sprig right />
+              </View>
+            </View>
+            <View style={{ ...row, gap: 5 }}>
+              {[stats.meditationMinutes, stats.meditationSessions, stats.checkIns].map((n, i) => (
+                <LinearGradient
+                  key={i}
+                  colors={palette.surface}
+                  style={{
+                    ...edge,
+                    ...glow(palette.accent, 7),
+                    borderRadius: 18,
+                    alignItems: 'center',
+                    flex: 1,
+                    paddingVertical: 7,
+                  }}
+                >
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 4,
+                      left: 6,
+                      width: 19,
+                      height: 6,
+                      borderRadius: 10,
+                      backgroundColor: '#ffffff88',
+                      transform: [{ rotate: '-34deg' }],
+                    }}
+                  />
+                  {i === 0 ? (
+                    <Clock color={ink} size={25} strokeWidth={2.8} />
+                  ) : i === 2 ? (
+                    <Wind color={ink} size={25} strokeWidth={2.8} />
+                  ) : (
+                    <Lotus ink={ink} />
+                  )}
+                  {text(n, 22)}
+                  {text(['minutes', 'sessions', 'breaths'][i], small ? 12 : 14)}
+                </LinearGradient>
+              ))}
+            </View>
           </View>
-        </View>
-        <Sprig flower />
-        <Sprig flower right />
-      </LinearGradient>
+          <Sprig flower />
+          <Sprig flower right />
+        </LinearGradient>
+      </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Practice History" onPress={onHistory}
         style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
         <LinearGradient colors={palette.surface}
@@ -315,6 +317,113 @@ export function ProgressCards({ state, today, dark, width, still, onStreak, onHi
           <Sprig right />
         </LinearGradient>
       </Pressable>
+    </>
+  );
+}
+
+const months = ['January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'];
+
+function practiceTotals(state: MomentsState, today: string) {
+  // Older saves can contain daily summaries without individual practice records.
+  const days = new Map(state.dayActivities.map(day => [day.dateKey, {
+    minutes: day.meditationMinutes,
+    sessions: day.meditationCount,
+    breaths: day.checkInCount ?? day.breathCount,
+  }]));
+  for (const [date, entries] of groupDays(state)) {
+    const total = { minutes: 0, sessions: 0, breaths: 0 };
+    for (const entry of entries) {
+      if (entry.activityType === 'meditation') {
+        total.sessions++;
+        total.minutes += entry.validatedDurationMinutes ?? 0;
+      } else total.breaths++;
+    }
+    days.set(date, total);
+  }
+
+  const weekly = weekDates(today).map(date => days.get(date)?.minutes ?? 0);
+  const monthly = months.map(() => 0);
+  const year = today.slice(0, 4);
+  const month = today.slice(0, 7);
+  let breaths = 0;
+  let sessions = 0;
+  for (const [date, day] of days) {
+    if (date.slice(0, 4) !== year) continue;
+    monthly[Number(date.slice(5, 7)) - 1] += day.minutes;
+    if (date.slice(0, 7) === month) {
+      breaths += day.breaths;
+      sessions += day.sessions;
+    }
+  }
+  const minutes = monthly[Number(today.slice(5, 7)) - 1];
+  const average = sessions ? Number((minutes / sessions).toFixed(1)) : 0;
+  return { weekly, monthly, year, minutes, breaths, sessions, average };
+}
+
+export function PracticeDetails({ state, today, dark, width }: Pick<Props, 'state' | 'today' | 'dark' | 'width'>) {
+  const palette = useCardPalette(dark);
+  const totals = React.useMemo(() => practiceTotals(state, today), [state, today]);
+  const maxMinutes = Math.max(1, ...totals.monthly);
+  const small = width < 330;
+  const panel = { ...edge, ...glow(palette.accent, 6), padding: small ? 8 : 11 };
+  const bold = { color: palette.ink, fontFamily: 'Nunito_900Black' };
+  const icon = { color: palette.ink, size: small ? 23 : 30, strokeWidth: 2.6 };
+
+  function stat(symbol: React.ReactNode, value: string | number, caption: string) {
+    return (
+      <LinearGradient colors={palette.surface}
+        style={{ ...panel, ...row, flex: 1, borderRadius: 17, paddingVertical: 6 }}>
+        <View style={{ position: 'absolute', left: 7, top: 6, width: 14, height: 5,
+          backgroundColor: '#ffffff88', borderRadius: 6, transform: [{ rotate: '-35deg' }] }} />
+        <View style={{ width: small ? 33 : 46, alignItems: 'center' }}>{symbol}</View>
+        <View style={{ flex: 1, borderLeftWidth: 1.5, borderColor: palette.accent,
+          paddingLeft: small ? 6 : 10, marginLeft: 4 }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...bold, fontSize: small ? 16 : 21, lineHeight: 23 }}>{value}</Text>
+          <Text style={{ color: palette.ink, fontFamily: 'Nunito_700Bold', fontSize: small ? 11 : 12, lineHeight: 14 }}>
+            {caption}
+          </Text>
+        </View>
+      </LinearGradient>
+    );
+  }
+
+  return (
+    <>
+      <WeeklyPractice minutes={totals.weekly} dark={dark} width={width} />
+      <View style={{ flexDirection: 'row', gap: 7 }}>
+        {stat(<Wind {...icon} />, totals.breaths, 'breaths\nthis month')}
+        {stat(<Clock {...icon} />, totals.minutes, 'meditation minutes this month')}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 7 }}>
+        {stat(<Lotus ink={palette.ink} />, totals.sessions, 'sessions\nthis month')}
+        {stat(<Timer {...icon} />, totals.average + (small ? 'm' : ' min'), 'average session\nthis month')}
+      </View>
+      <LinearGradient colors={palette.surface} style={{ ...panel, gap: 6, paddingBottom: 15 }}>
+        <View style={row}>
+          <Text adjustsFontSizeToFit numberOfLines={1} style={{ ...bold, fontSize: small ? 15 : 18, flex: 1 }}>
+            Meditation minutes by month
+          </Text>
+          <Text style={{ ...bold, color: palette.label, fontSize: 12 }}>{totals.year}</Text>
+        </View>
+        <View style={{ backgroundColor: palette.inset, borderRadius: 14, padding: 8, gap: 1 }}>
+          {months.map((name, index) => {
+            const value = totals.monthly[index];
+            return (
+              <View key={name} style={row} accessible accessibilityLabel={name + ', ' + value + ' minutes'}>
+                <Text style={{ ...bold, fontSize: small ? 12 : 13, lineHeight: 16, width: small ? 74 : 84 }}>{name}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...bold, fontSize: 12, lineHeight: 16, width: 62 }}>{value} min</Text>
+                <View style={{ flex: 1, height: 9, backgroundColor: palette.track, borderRadius: 8 }}>
+                  <LinearGradient colors={palette.bar} style={{ width: (100 * value / maxMinutes + '%') as `${number}%`,
+                    height: '100%', borderRadius: 8 }} />
+                </View>
+              </View>
+            );
+          })}
+        </View>
+        <Sprig flower size={30} />
+        <Sprig flower right size={30} />
+      </LinearGradient>
     </>
   );
 }
