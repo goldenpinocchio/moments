@@ -126,6 +126,13 @@ type Props = {
 };
 export function ProgressCards({ state, today, dark, width, still, onStreak, onHistory }: Props) {
   const level = getLevelProgress(state.xp);
+  // A fractional threshold is reached at the next whole XP point.
+  const target = Math.ceil(level.nextLevelXp);
+  const lifetimePercent = level.isMaxLevel ? 100 : 100 * level.currentXp / target;
+  const total = level.currentXp.toLocaleString('en-US');
+  const xpLabel = level.isMaxLevel
+    ? total + ' XP · Max level'
+    : total + ' / ' + target.toLocaleString('en-US') + ' XP';
   const palette = useCardPalette(dark);
   const { ink } = palette;
   const small = width < 320;
@@ -164,16 +171,15 @@ export function ProgressCards({ state, today, dark, width, still, onStreak, onHi
             <Leaf size={20} color="#75bd46" fill="#ace54c" />
             <Sparkles color="#ffbd18" fill="#ffe955" size={17} />
           </View>
-          {text(
-            level.isMaxLevel
-              ? 'Max level'
-              : level.xpIntoLevel + '/' + (level.nextLevelXp - level.currentLevelXp) + ' XP',
-            15,
-          )}
+          <Text numberOfLines={1} adjustsFontSizeToFit
+            style={{ flexShrink: 1, marginLeft: 6, fontSize: 15, fontFamily: 'Nunito_900Black', color: ink, textAlign: 'right' }}>
+            {xpLabel}
+          </Text>
         </View>
         <View
           accessibilityRole="progressbar"
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(level.progressPercent) }}
+          accessibilityLabel={level.isMaxLevel ? 'Lifetime XP' : 'Lifetime XP toward Level ' + (level.level + 1)}
+          accessibilityValue={{ min: 0, max: target, now: level.currentXp, text: xpLabel }}
           style={{
             ...edge,
             ...glow(palette.accent),
@@ -182,7 +188,7 @@ export function ProgressCards({ state, today, dark, width, still, onStreak, onHi
             marginHorizontal: 4,
           }}
         >
-          <XP percent={level.progressPercent} still={still} accent={palette.bar[0]} deep={palette.bar[1]} />
+          <XP percent={lifetimePercent} still={still} accent={palette.bar[0]} deep={palette.bar[1]} />
         </View>
         <Sprig />
         <Sprig right />
